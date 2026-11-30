@@ -70,7 +70,8 @@ outcome `Y`:
 
 ```@example id
 dag2 = DAG("U --> X + Y, X --> M --> Y")
-plot(dag2)
+pos2 = Dict(:U => (1, 1), :X => (0, 0), :M => (1, 0), :Y => (2, 0))
+plot(dag2; layout = pos2)
 ```
 
 The mediator `M` is a descendant of `X`, so adjusting for it violates the
@@ -101,7 +102,8 @@ Consider a graph where `U` is an unobserved confounder and `Z` is an available i
 
 ```@example id
 dag3 = DAG("U --> X + Y, Z --> X --> Y")
-plot(dag3)
+pos3 = Dict(:Z => (0, 0), :X => (1, 0), :Y => (2, 0), :U => (1.5, 1))
+plot(dag3; layout = pos3)
 ```
 
 Without a mediator, the frontdoor criterion cannot apply here:
@@ -122,6 +124,11 @@ and `Y`, so `Z` is an instrument only once we condition on `W`:
 
 ```@example id
 dag4 = DAG("W --> Z + Y, Z --> X --> Y, U --> X + Y")
+pos4 = Dict(:W => (1, 1), :Z => (0, 0), :X => (1, 0), :Y => (2, 0), :U => (1.5, -1))
+plot(dag4; layout = pos4)
+```
+
+```@example id
 is_valid_iv(dag4, :X, :Y, :Z), is_valid_iv(dag4, :X, :Y, :Z, :W)
 ```
 
@@ -134,6 +141,7 @@ DAG via [`latent_project`](@ref). Let's project `U` out of `dag3`:
 
 ```@example id
 admg = latent_project(dag3, :U)
+plot(admg; layout = pos3)
 ```
 
 Removing `U` introduces `X <-> Y`, which captures its confounding effect. The functions discussed above also
@@ -152,8 +160,8 @@ estimand as an [`Estimand`](@ref).
 On a graph with an observed confounder, it recovers the familiar g-formula:
 
 ```@example id
-dag4 = DAG("Z --> X + Y, X --> Y")
-id(dag4, :X, :Y)
+dag5 = DAG("Z --> X + Y, X --> Y")
+id(dag5, :X, :Y)
 ```
 
 Unlike the criteria above, `id` also works when no adjustment set exists at all.
@@ -161,7 +169,7 @@ Recall the front-door graph from before, where `U` is an unobserved confounder
 of `X` and `Y`, and `M` mediates the effect of `X` on `Y`:
 
 ```@example id
-plot(dag2)
+plot(dag2; layout = pos2)
 ```
 
 Projecting `U` out gives an ADMG with no valid adjustment set, yet `id` still
@@ -179,7 +187,7 @@ index distinct from the intervened value of `X`, following the usual convention.
 with `U` projected out:
 
 ```@example id
-plot(admg)
+plot(admg; layout = pos3)
 ```
 
 Here the causal effect cannot be identified:
@@ -201,6 +209,6 @@ The result is an immutable [`Estimand`](@ref) expression tree, tagged by
 inspected or transformed programmatically:
 
 ```@example id
-e = id(dag4, :X, :Y)
+e = id(dag5, :X, :Y)
 (e.kind, e.vars, [t.kind for t in e.terms[1].terms])
 ```

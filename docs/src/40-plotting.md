@@ -317,14 +317,14 @@ plot(detour;
 
 Edges are normally drawn as straight lines unless automatic routing is needed. If you want
 to control the path yourself, you can use `edge_paths` and provide intermediate points for
-the edge. For example, the edge `K --> Y` below is drawn through the point `(0.5, -0.25)`:
+the edge. For example, the edge `K --> Y` below is drawn through the point `(4, -1)`:
 
 ```@example plot
-positions = layout(dag, :spring)
+positions = layout(dag, :sugiyama)
 
 plot(dag;
     layout = positions,
-    edge_paths = Dict((:K, :Y) => [positions[:K], (0.5, -0.25), positions[:Y]]),
+    edge_paths = Dict((:K, :Y) => [positions[:K], (4, -1), positions[:Y]]),
 )
 ```
 
@@ -346,7 +346,10 @@ set them with `node_labels`. Node sizing takes multi-line labels into account, s
 grow to fit:
 
 ```@example plot
-plot(DAG("A0 --> L1 --> A1 --> Y, A0 --> Y + A1");
+longdag = DAG("A0 --> L1 --> A1 --> Y, A0 --> Y + A1")
+
+plot(longdag;
+    layout = layout(longdag, :sugiyama),
     node_labels = Dict(
         :A0 => "Treatment\nat baseline",
         :L1 => "Confounder\nat time 1",

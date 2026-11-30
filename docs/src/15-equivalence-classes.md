@@ -22,7 +22,8 @@ Given a DAG, [`dag_to_cpdag`](@ref) computes its CPDAG:
 ```@example ec
 dag = DAG("C --> X, A --> X + Y, Y --> Z")
 cpdag = dag_to_cpdag(dag)
-plot(cpdag)
+pos = Dict(:C => (0, 0), :A => (2, 0), :X => (1, -1), :Y => (3, -1), :Z => (4, -2))
+plot(cpdag; layout = pos)
 ```
 
 The v-structure `C --> X <-- A` appears in every DAG in the equivalence class and therefore remains directed. The edges `A --- Y` and `Y --- Z` are undirected because no v-structure or Meek rule forces their orientation.
@@ -56,10 +57,19 @@ An [`MPDAG`](@ref) (maximally oriented partially directed acyclic graph) can, fo
 
 ```@example ec
 pdag = PDAG("C --- X, A --> X, A --- Y, Y --> Z")
-mpdag = meek_closure(pdag)
+plot(pdag; layout = pos)
 ```
 
-Here, `X --- C` was oriented to `X --> C` using Meek's rules.
+```@example ec
+mpdag = meek_closure(pdag)
+plot(mpdag;
+    layout = pos,
+    edge_color = Dict((:C, :X) => :crimson),
+    linewidth = Dict((:C, :X) => 3),
+)
+```
+
+Here, `X --- C` was oriented to `X --> C` (in red) using Meek's rules.
 
 All the methods shown above work on any subtype of [`AbstractPDAG`](@ref):
 
@@ -98,12 +108,14 @@ Consider a MAG where `A` and `B` share a hidden common cause, `C` directly cause
 
 ```@example ec
 mag = MAG("A <-> B, C --> B --> D")
+plot(mag)
 ```
 
 [`mag_to_pag`](@ref) computes the PAG representing the Markov equivalence class of this MAG, so all MAGs that encode the same conditional independences:
 
 ```@example ec
 pag = mag_to_pag(mag)
+plot(pag)
 ```
 
 The arrowheads at `B` on the `A`-`B` and `C`-`B` edges are invariant: `A`,

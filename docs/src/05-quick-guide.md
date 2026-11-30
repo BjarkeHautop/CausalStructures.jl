@@ -29,11 +29,15 @@ let's plot our DAG:
 [^1]: Especially with causal graphs
 
 ```@example quick
-plot(dag)
+pos = Dict(:A => (1, 1), :X => (0, 0), :M => (1, 0), :Y => (2, 0))
+plot(dag; layout = pos)
 ```
 
-For more plotting details and customization options, see the [Plotting](@ref
-plotting-guide) guide.
+Here we placed the nodes by hand. You can also pass a layout algorithm, such as
+`layout = :spring`, once you load
+[NetworkLayout.jl](https://github.com/JuliaGraphs/NetworkLayout.jl) or
+[Sugiyama.jl](https://github.com/BjarkeHautop/Sugiyama.jl). See the
+[Plotting](@ref plot-layouts) guide for all options.
 
 ## Testing conditional independence
 

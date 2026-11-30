@@ -117,11 +117,11 @@ Pairing a local structure with [`maximal_local_mag`](@ref) resolves the edges ar
 `A` implied by this local background knowledge:
 
 ```@example pc
-maximal_local_mag(pag, :A, Symbol[])
+plot(maximal_local_mag(pag, :A, Symbol[]))
 ```
 
 ```@example pc
-maximal_local_mag(pag, :A, :B)
+plot(maximal_local_mag(pag, :A, :B))
 ```
 
 These correspond to the two cases considered by `pagcauses(pag, :A, :D)`: the first
