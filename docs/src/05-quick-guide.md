@@ -94,6 +94,34 @@ all_adjustment_sets(dag, :X, :Y)
 
 In this case, `{A}` is the only minimal set that blocks the confounding.
 
+## Collider bias
+
+Conditioning on a variable can also open a path. In the M-bias graph below, `M`
+is a collider on the path `X <-- U1 --> M <-- U2 --> Y`:
+
+```@example quick
+mbias = DAG("U1 --> X + M, U2 --> M + Y, X --> Y")
+plot(mbias)
+```
+
+`U1` and `U2` are independent, but become dependent once we condition on `M`:
+
+```@example quick
+d_separated(mbias, :U1, :U2), d_separated(mbias, :U1, :U2, :M)
+```
+
+This means `{M}` is not a valid adjustment set, but the empty set is:
+
+```@example quick
+is_valid_adjustment(mbias, :X, :Y, :M), is_valid_adjustment(mbias, :X, :Y, Symbol[])
+```
+
+If we also condition on `U1`, the path is blocked, so `{M, U1}` is also valid:
+
+```@example quick
+is_valid_adjustment(mbias, :X, :Y, [:M, :U1])
+```
+
 ## Next steps
 
 This small quick guide barely scratched the surface of what you can do with this package:

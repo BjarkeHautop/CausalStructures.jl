@@ -183,6 +183,28 @@ id(admg2, :X, :Y)
 which is the standard front-door adjustment formula. The primed `X'` is a summation
 index distinct from the intervened value of `X`, following the usual convention.
 
+Another case without an adjustment set is a time-varying treatment. Here `A0`
+and `A1` are treatments at two time points, and `L1` is affected by `A0` and
+affects `A1`:
+
+```@example id
+dag6 = DAG("L0 --> A0 + L1 + Y, A0 --> L1 + A1 + Y, L1 --> A1 + Y, A1 --> Y")
+plot(dag6)
+```
+
+`L1` confounds the effect of `A1`, but is also a mediator of `A0`, so no
+adjustment set exists for the joint effect of `A0` and `A1`:
+
+```@example id
+adjustment_set(dag6, [:A0, :A1], :Y) === nothing
+```
+
+`id` returns the g-formula for time-varying treatments:
+
+```@example id
+id(dag6, [:A0, :A1], :Y)
+```
+
 `id` can also detect non-identifiability. Recall the instrument graph from before,
 with `U` projected out:
 
