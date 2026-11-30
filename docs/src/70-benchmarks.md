@@ -1,5 +1,7 @@
 # [Benchmarks](@id benchmarks)
 
+## How graphs are stored
+
 Every graph in CausalStructures precomputes and stores each node's parents, children,
 spouses, and neighbors directly, so [`parents`](@ref), [`children`](@ref),
 [`spouses`](@ref), and [`neighbors`](@ref) are effectively ``O(1)`` lookups rather than
@@ -7,6 +9,25 @@ scans over the whole edge set. Many higher-level algorithms, including
 [`d_separated`](@ref)/[`m_separated`](@ref), [`minimal_separator`](@ref), and
 adjustment-set search, are built on these primitive operations, so their performance
 depends directly on the efficiency of these basic queries.
+
+This is the same idea [Graphs.jl](https://juliagraphs.org/Graphs.jl/stable/) uses for directed graphs. A `SimpleDiGraph` stores
+both the children and the parents of each node, so both can be looked up directly. CausalStructures extends it to every graph class by giving each node one
+*bucket* per kind of neighbor the class allows. A DAG has two buckets (parents and
+children), an ADMG three (parents, spouses, children), and a PAG nine, one for each
+pair of edge marks such as `o->` or `<-o`. A query for "the spouses of `X`" then reads
+one bucket instead of filtering all of `X`'s edges by type.
+
+The buckets are stored in a packed compressed sparse row (CSR) format, i.e. a single
+vector holding the neighbors of every node, with offsets marking where each node's
+buckets start. This uses less memory than storing a separate vector per node, and
+queries are equally fast. The downside is that the graph cannot be modified in place,
+so [`add_edges`](@ref), [`remove_edges`](@ref), [`add_nodes`](@ref), and
+[`remove_nodes`](@ref) construct a new graph[^backends]. When making several changes,
+pass them in one call, e.g. `add_edges(g, e1, e2, e3)`.
+
+[^backends]: Adjacency lists would allow cheap in-place edits at the cost of more
+    memory. Supporting several storage backends, so you can pick the one suited to
+    your workload, may be added in the future.
 
 ```@example bench
 using CausalStructures
