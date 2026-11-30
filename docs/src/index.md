@@ -50,7 +50,7 @@ quickest way is to write edges directly as a string, using the markers above (`+
 ```@example example
 using CausalStructures
 
-dag = DAG("U --> X + Y, X --> Y")
+dag = DAG("U --> X + M, M --> N, N --> Y, X --> Y")
 ```
 
 You can also build the edges with constructor calls, which is useful when you create edges programmatically:
@@ -58,14 +58,42 @@ You can also build the edges with constructor calls, which is useful when you cr
 ```@example example
 dag = DAG(
     directed(:U, :X),
-    directed(:U, :Y),
+    directed(:U, :M),
+    directed(:M, :N),
+    directed(:N, :Y),
     directed(:X, :Y)
 )
 ```
 
-You can then run a variety of causal graph queries, transformations, and causal identification methods such as
-adjustment-set computations. For example, if `U` is unobserved, we can project it out to obtain an [`ADMG`](@ref):
+With a [Makie](https://docs.makie.org/stable/) backend loaded, you can plot any graph (see
+the [Plotting guide](@ref plotting-guide)):
+
+```@example example
+using CairoMakie
+
+pos = Dict(:U => (0, 1), :X => (0, 0), :M => (1, 1), :N => (2, 1), :Y => (2, 0))
+plot(dag; layout = pos)
+```
+
+[`adjustment_set`](@ref) finds a set of variables that identifies the causal effect of `X`
+on `Y`, here via the O-set, which minimizes the asymptotic variance of the effect
+estimator:
+
+```@example example
+adjustment_set(dag, :X, :Y; type = :optimal)
+```
+
+If `U` is unobserved, we can project it out to obtain an [`ADMG`](@ref) over the observed
+variables. The projection replaces `U` with a bidirected edge `M <-> X` that captures its
+confounding effect:
 
 ```@example example
 admg = latent_project(dag, :U)
+plot(admg; layout = pos)
+```
+
+We can then enumerate all valid adjustment sets under the generalized adjustment criterion:
+
+```@example example
+all_adjustment_sets(admg, :X, :Y)
 ```

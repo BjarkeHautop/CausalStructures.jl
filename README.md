@@ -65,6 +65,14 @@ all_adjustment_sets(admg, :X, :Y)
 #>  [:N]
 ```
 
+Any graph class can be plotted with `plot` once a
+[Makie](https://docs.makie.org/stable/) backend is loaded:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme-example-dark.svg">
+  <img alt="The DAG and the ADMG obtained by projecting out U" src="docs/src/assets/readme-example.svg">
+</picture>
+
 See the [Getting Started guide](https://bjarkehautop.github.io/CausalStructures.jl/stable/05-quick-guide/)
 for a full walkthrough, and the [Causal Identification guide](https://bjarkehautop.github.io/CausalStructures.jl/stable/20-causal-identification/)
 for frontdoor adjustment, instrumental variables, and minimal separators.
@@ -94,7 +102,7 @@ The package provides methods to work with these graphs:
 - Operations such as moralize, meek closure, and conversion to/from equivalence classes;
 - Causal identification such as the Generalized Adjustment Criterion, backdoor, frontdoor, and instrumental variables;
 - Random graph generation and data simulation;
-- Visualization of any graph class via Makie.
+- Visualization of any graph class via Makie (see the [Plotting guide](https://bjarkehautop.github.io/CausalStructures.jl/stable/40-plotting/)).
 
 ## Performance
 

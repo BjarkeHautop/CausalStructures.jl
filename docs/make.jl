@@ -134,6 +134,7 @@ makedocs(;
         repolink = "https://github.com/BjarkeHautop/CausalStructures.jl",
         example_size_threshold = nothing,
         size_threshold_ignore = [
+            "index.md",
             "05-quick-guide.md",
             "15-equivalence-classes.md",
             "20-causal-identification.md",
