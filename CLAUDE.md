@@ -15,7 +15,7 @@ by `src/CausalStructures.jl`, which holds the export list). Tests live in `test/
 
 - **Test**: `julia --project=. -e "using Pkg; Pkg.test()"` (or `julia --project=test test/runtests.jl`)
 - **REPL with the project active**: `julia --project=.`
-- **Format**: `pre-commit run julia-formatter --all-files` (or `pre-commit run --all-files` for every hook)
+- **Format**: `prek run julia-formatter --all-files` (omit the hook name to run all hooks)
 - **Build docs**: `julia --project=docs docs/make.jl`
 
 ### Testing via julia-mcp
@@ -29,9 +29,19 @@ runner once with `using TestItemRunner`, then run filtered tests:
 - By test name: `@run_package_tests verbose=false filter=ti->contains(ti.name, "some name")`
 - By filename: `@run_package_tests verbose=false filter=ti->contains(ti.filename, "some-file")`
 
-Tests are `@testitem`s tagged `:unit`; each test file is self-contained and imports
-`CausalStructures` directly. Shared fixtures live in `test/helper-dag.jl` and
-`test/helper-mag-to-pag.jl`; `test/Aqua.jl` runs package-quality checks (Aqua.jl).
+Without julia-mcp, the same filters work from the command line, but only when run from
+inside `test/` (from the repo root the test items fail with `UndefVarError: DAG not
+defined`):
+
+```sh
+cd test && julia --project=. -e 'using TestItemRunner; @run_package_tests verbose=false filter=ti->contains(ti.filename, "some-file")'
+```
+
+Tests are `@testitem`s tagged `:unit` (plotting tests also `:plot`). `CausalStructures` is
+available in every test item through TestItemRunner's default imports; other packages
+(e.g. `Makie`) are loaded with `using` inside the item. Shared fixtures are
+`@testsnippet`s in `test/helper-dag.jl` and `test/helper-mag-to-pag.jl`. `test/Aqua.jl`
+and `test/ExplicitImports.jl` run package-quality checks.
 
 ## Conventions
 
@@ -44,6 +54,10 @@ Tests are `@testitem`s tagged `:unit`; each test file is self-contained and impo
 - Code is formatted with [JuliaFormatter](https://github.com/domluna/JuliaFormatter.jl) per
   `.JuliaFormatter.toml` (4-space indent, 92-col margin). `prek run --all-files` also
   runs markdownlint, yamllint, trailing-whitespace, and CFF validation.
+- The public API must compile under `juliac --trim=safe`, checked in CI by the TrimTrace
+  workflow. For example, dispatch on a runtime `Symbol` by matching literals (see
+  `layout` in `src/io/layout.jl`). Calls the tests don't cover are exercised in
+  `trim-check/entry.jl`; allowlisted exceptions are in `test/trim-allow.txt`.
 - Never commit changes — the user handles all commits.
 
 ## Architecture
@@ -85,7 +99,8 @@ builds on.
 Each classical criterion is implemented once per applicable graph class: the generalized
 adjustment criterion (GAC) and the generalized backdoor criterion (GBC), both per graph
 class. `frontdoor.jl` and `iv.jl` (Brito & Pearl 2002) are independent criteria. `id.jl`
-implements the Shpitser & Pearl (2008) `id`/`idc` algorithm for ADMGs. Separately,
+implements the Shpitser & Pearl (2008) `id`/`idc` algorithm for ADMGs, and
+`idp.jl`/`cidp.jl` implement its PAG analogues (Jaber et al. 2022). Separately,
 `possible-adjustment-sets.jl`/`possible-joint-parent-sets.jl` compute adjustment sets over
 MPDAGs under partial background knowledge, and `pagcauses.jl` (Wang, Tao, Qin & Zhou 2025)
 generalizes this to PAGs by combining across every locally-consistent MAG.
@@ -103,9 +118,10 @@ consistent with a PAG — the former per-vertex, the latter globally — and
 ### `src/io/` — generation, simulation, display, layout
 
 Graph generation, data simulation, printing, and exact uniform random DAG sampling
-(Kuipers & Moffa 2015) are self-contained. `layout.jl` delegates to the optional `MakieExt`
-extension (`ext/`, plotting via Makie + NetworkLayout; `NetworkLayoutExt` is the
-layout-only counterpart for when Makie isn't loaded).
+(Kuipers & Moffa 2015) live in `utils.jl` and `uniform-dag.jl`. `layout.jl` delegates to
+package extensions in `ext/`: `NetworkLayoutExt` (`:spring`, `:stress`, …) and
+`SugiyamaExt` (`:sugiyama`). Plotting (`plot`) lives entirely in `MakieExt`
+(`ext/MakieExt/`), which uses whichever layout extension is loaded.
 
 ### `src/metrics/` — graph comparison
 
@@ -115,7 +131,8 @@ implied separations via a class-specific strategy; not symmetric by default.
 `sc-metric.jl` (`sc_metric`, `markov_metric`, `faithfulness_metric`) checks
 every separation/connection statement up to a conditioning-set order: the
 most complete and most expensive comparison. Both require the two graphs to
-share one separation notion.
+share one separation notion. `aid.jl` (`aid`, Henckel, Würtzen & Weichwald 2024)
+compares graphs by whether adjustment sets read off one are valid in the other.
 
 ### Algorithm references
 
@@ -123,4 +140,4 @@ Several files implement one specific published algorithm named in a comment at t
 the file (Shpitser & Pearl 2008, Brito & Pearl 2002, Zhang 2008, Wang/Tao/Qin/Zhou 2025,
 Wang/Qin/Zhou 2023, Kuipers & Moffa 2015, Perković/Textor/Kalisch/Maathuis 2018, …) — check
 that comment for the reference rather than relying on this list. PDF copies of several of
-these papers are kept at the repo root for reference.
+these papers are kept in `papers/` for reference.
