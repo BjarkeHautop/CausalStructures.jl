@@ -219,8 +219,12 @@ A per-edge `Dict` can use the following keys, checked in this order:
 | `edge_gap`       | `0.0`     | gap (pixels) at edge ends |
 | `curvature`      | `nothing` | how far the edge bows   |
 | `edge_paths`     | `nothing` | explicit waypoints for an edge's route |
-| `arrow_size`     | `nothing` (`0.4 ×` average node radius) | length of arrowhead triangles |
-| `circle_size`    | `nothing` (`0.28 ×` average node radius) | radius of open-circle (`o`) endpoints |
+| `arrow_size`     | `nothing` (`0.4 ×` node radius) | length of arrowhead triangles |
+| `circle_size`    | `nothing` (`0.28 ×` node radius) | radius of open-circle (`o`) endpoints |
+
+By default, `arrow_size` and `circle_size` scale with the average node radius. Nodes
+sized to fit their label count as one-character nodes, so long labels don't enlarge the
+arrowheads.
 
 Let's style some edges by type:
 

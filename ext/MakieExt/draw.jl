@@ -454,8 +454,8 @@ an edge-type symbol, checked in that order. Both fall back to a `:default` key.
 | `edge_gap`       | `0.0`     | extra space (pixels) between each edge end and the node border |
 | `curvature`     | `nothing` | how far an edge bows; also disables automatic routing around other nodes |
 | `edge_paths`     | `nothing` | explicit waypoints overriding an edge's drawn route |
-| `arrow_size`     | `nothing` | arrowhead size; `nothing` scales with node size |
-| `circle_size`    | `nothing` | open-circle (`o`) endpoint size; `nothing` scales with node size |
+| `arrow_size`     | `nothing` | arrowhead size; `nothing` scales with `node_radius`, or with the label font size for text-fit nodes |
+| `circle_size`    | `nothing` | open-circle (`o`) endpoint size; `nothing` scales like `arrow_size` |
 
 ## Labels
 
@@ -658,6 +658,10 @@ function Makie.plot!(plot::CausalGraphPlot)
         fit_idx = findall(isnothing, fixed_radii)
         half_w = Float32[r === nothing ? 0.0f0 : Float32(r) for r in fixed_radii]
         half_h = copy(half_w)
+        # Per-node size that arrowheads/circle markers scale with: a fixed
+        # `node_radius` as is, a text-fit node as a one-character circle node
+        # at its font size, so long labels don't inflate the markers.
+        marker_radii = copy(half_w)
         if !isempty(fit_idx)
             paddings = Dict(
                 i =>
@@ -716,6 +720,22 @@ function Makie.plot!(plot::CausalGraphPlot)
             for i in fit_idx
                 half_w[i] = pixel_sizes[i][1] / px_per_unit
                 half_h[i] = pixel_sizes[i][2] / px_per_unit
+                ref_px, _ = _text_fit_pixel_size(
+                    "X",
+                    :circle,
+                    _resolve_node(
+                        node_label_fontsize,
+                        node_names[i],
+                        fallback[:node_label_fontsize],
+                    ),
+                    _resolve_node(
+                        node_label_font,
+                        node_names[i],
+                        fallback[:node_label_font],
+                    ),
+                    paddings[i],
+                )
+                marker_radii[i] = max(6.0f0, ref_px) / px_per_unit
             end
         end
 
@@ -725,9 +745,7 @@ function Makie.plot!(plot::CausalGraphPlot)
         ]
         radii = Float32[_circumradius(g) for g in geoms]
 
-        # Arrowhead/circle-marker sizes are based on the typical (not
-        # per-node) node size, so one long label doesn't skew them.
-        r_typical = isempty(fit_idx) ? Float32(sum(half_w) / n) : Float32(sum(radii) / n)
+        r_typical = Float32(sum(marker_radii) / n)
         default_r_arrow = r_typical * 0.4f0
         default_r_circle = r_typical * 0.28f0
 

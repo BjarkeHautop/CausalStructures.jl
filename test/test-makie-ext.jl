@@ -901,6 +901,27 @@ end
     @test fig isa Makie.FigureAxisPlot
 end
 
+@testitem "Makie.plot: default arrow_size does not grow with label length" tags =
+    [:unit, :plot] begin
+    using Makie
+
+    # A --> B with B labelled "X": plots[2] is the arrowhead at B and plots[5]
+    # is B's outline. The default arrowhead length relative to B's radius must
+    # not change when A gets a long label.
+    dag = DAG(directed(:A, :B))
+    function arrow_to_radius(labels)
+        ps =
+            Makie.plot(dag; layout = [(0.0, 0.0), (4.0, 0.0)], node_labels = labels).plot.plots
+        head_xs = first.(ps[2][1][])
+        node_xs = first.(ps[5][1][])
+        return (maximum(head_xs) - minimum(head_xs)) /
+               ((maximum(node_xs) - minimum(node_xs)) / 2)
+    end
+
+    @test arrow_to_radius(Dict(:A => "Long label", :B => "X")) ≈
+          arrow_to_radius(Dict(:B => "X")) rtol = 1e-3
+end
+
 @testitem "Makie.plot: edge_label_rotation overrides the default follow-the-edge angle" tags =
     [:unit, :plot] begin
     using Makie
