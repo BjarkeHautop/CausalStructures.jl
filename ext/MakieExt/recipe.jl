@@ -99,7 +99,10 @@ Every node and edge keyword below (styling and labels alike) accepts either a
 single value for all nodes/edges or a `Dict` for per-node/per-edge overrides
 (`edge_paths` only takes a `Dict`). A node `Dict` is keyed by node name; an
 edge `Dict` by a [`CausalEdge`](@ref), a `(src, dst)` tuple (either order), or
-an edge-type symbol, checked in that order. Both fall back to a `:default` key.
+an edge-type symbol, checked in that order. Any of these keys can also be a
+vector of them, e.g. `[:X, :Y]` or `[(:A, :X), (:X, :Y)]`, to style several
+nodes/edges at once; a node's or edge's own key outranks such a group. Both
+fall back to a `:default` key.
 
 ## Layout
 
@@ -415,7 +418,9 @@ See [`causalgraphplot`](@ref) for the full list of attributes, all of which
 are shared by both `plot` and `plot!`. Style keywords accept either a scalar
 (applied to everything) or a `Dict` for per-node/per-edge overrides; a
 per-edge `Dict` may be keyed by a `CausalEdge`, a `(src, dst)` tuple, an
-edge-type symbol, or `:default`. `layout_kwargs` is a `NamedTuple` of extra
+edge-type symbol, or `:default`, and either kind of `Dict` may use a vector
+of keys to style several nodes/edges at once (e.g. `Dict([:X, :Y] => :gold)`).
+`layout_kwargs` is a `NamedTuple` of extra
 keywords forwarded to the chosen layout algorithm, e.g.
 `layout_kwargs = (; seed = 1)`.
 
@@ -482,6 +487,7 @@ Makie.plot(dag; node_color = :lightblue, edge_color = :gray40)
 Makie.plot(dag; edge_color = Dict((:A, :X) => :red, :default => :black))
 Makie.plot(dag; edge_color = Dict(directed(:A, :X) => :red, :default => :black))
 Makie.plot(dag; node_shape = Dict(:A => :square, :default => :circle))
+Makie.plot(dag; node_color = Dict([:X, :Y] => :gold))
 Makie.plot(dag; node_shape = :rect, node_labels = Dict(:A => "Age at\\nbaseline"))
 Makie.plot(dag; curvature = Dict((:A, :Y) => 0.3))
 Makie.plot(dag; title = "My DAG", layout = :spring, layout_kwargs = (; seed = 1))

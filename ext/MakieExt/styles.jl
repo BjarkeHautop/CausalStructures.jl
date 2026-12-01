@@ -88,26 +88,51 @@ function _edge_type(e::CausalEdge)
     return :unknown
 end
 
+# Whether a style Dict key is a group of keys, e.g. `[:X, :Y] => :gold`. Only
+# vectors and sets are groups: a tuple is already an edge's `(src, dst)` key.
+_is_group(key) = key isa AbstractVector || key isa AbstractSet
+
+# The entry of the style Dict `val` for `key`, wrapped in `Some`: its own
+# entry, else that of the group containing it, else `nothing`. Two groups
+# containing `key` must agree on its value.
+function _lookup_style(val::AbstractDict, key)
+    haskey(val, key) && return Some(val[key])
+    found = nothing
+    found_group = nothing
+    for (group, v) in val
+        _is_group(group) && key in group || continue
+        found === nothing ||
+            isequal(something(found), v) ||
+            throw(
+                ArgumentError(
+                    "Style Dict groups $(repr(found_group)) and $(repr(group)) both " *
+                    "contain $(repr(key)) but give it different values.",
+                ),
+            )
+        found = Some(v)
+        found_group = group
+    end
+    return found
+end
+
 # Resolve a per-edge style attribute: a scalar, or a Dict keyed by CausalEdge,
-# (src, dst) tuple, edge type, or :default, most specific first.
+# (src, dst) tuple, edge type, or :default, most specific first. Each key may
+# also appear in a group (see `_is_group`), which a key of its own outranks.
 function _resolve_edge(val, e::CausalEdge, fallback)
     val isa AbstractDict || return val
-    haskey(val, e) && return val[e]
-    key = (e.src, e.dst)
-    haskey(val, key) && return val[key]
-    rev = (e.dst, e.src)
-    haskey(val, rev) && return val[rev]
-    key = _edge_type(e)
-    haskey(val, key) && return val[key]
-    haskey(val, :default) && return val[:default]
+    for key in (e, (e.src, e.dst), (e.dst, e.src), _edge_type(e), :default)
+        found = _lookup_style(val, key)
+        found === nothing || return something(found)
+    end
     return fallback
 end
 
 # Resolve a per-node style attribute: either a scalar, or a Dict keyed by node
-# name, with :default as a fallback.
+# name or a group of node names (see `_is_group`), with :default as a fallback.
 function _resolve_node(val, node::Symbol, fallback)
     val isa AbstractDict || return val
-    haskey(val, node) && return val[node]
+    found = _lookup_style(val, node)
+    found === nothing || return something(found)
     haskey(val, :default) && return val[:default]
     return fallback
 end

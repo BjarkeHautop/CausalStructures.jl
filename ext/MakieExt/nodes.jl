@@ -40,6 +40,20 @@ function _radial_fraction(g::_NodeGeom, p::Point2f)
     return n / _boundary_distance(g, Point2f(v[1] / n, v[2] / n))
 end
 
+# Distance from `p` to the node shape `g`, 0 inside it. An ellipse is measured
+# against its polygon (see `_shape_polygon`).
+function _shape_distance(g::_NodeGeom, p::Point2f)
+    _radial_fraction(g, p) <= 1.0f0 && return 0.0f0
+    if !_is_round_family(g.shape)
+        dx = max(abs(p[1] - g.center[1]) - g.hw, 0.0f0)
+        dy = max(abs(p[2] - g.center[2]) - g.hh, 0.0f0)
+        return sqrt(dx^2 + dy^2)
+    end
+    g.hw == g.hh && return _norm2(p - g.center) - g.hw
+    poly = _shape_polygon(g)
+    return minimum(_point_segment_dist(p, poly[i], poly[i+1])[1] for i = 1:(length(poly)-1))
+end
+
 function _shape_polygon(g::_NodeGeom; n::Int = 60)
     if !_is_round_family(g.shape)
         x, y = g.center[1], g.center[2]

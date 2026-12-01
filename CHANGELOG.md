@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### New features
+
+- `plot`: a style `Dict` key can be a vector (or set) to style several nodes or edges at once, e.g. `node_color = Dict([:X, :Y] => :gold)` or `edge_color = Dict([(:A, :X), (:X, :Y)] => :red)`. A node's or edge's own key outranks a group containing it.
+
 ### Changes
 
 - `plot` draws nodes, labels, edges, and arrowheads in pixel space, from the node positions projected through the `Axis`. Nodes keep their size when zooming, and stay round in an `Axis` whose x and y scales differ, so `plot!` no longer needs `aspect = DataAspect()`; give the `Axis` `autolimitaspect = 1` to keep the layout's proportions, as `plot` now does. `stretch_to_fig_size = true` now only stretches the positions.
@@ -14,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
+- `plot`: an open-circle (`o`) endpoint no longer overlaps a `:square` or `:rect` node when its edge meets the node's side at a slant or ends near a corner, and the edge's line now starts at the circle rather than showing between it and the node.
+- `plot`: a dashed `edge_linestyle` has its dashes stretched or squeezed slightly per edge so the line starts and ends on a whole dash, rather than ending on a gap or a dash cut short at an arrowhead or circle.
 - `plot`: arrowheads and open-circle (`o`) endpoints no longer grow with long node labels.
 - `plot`: text-fit nodes now fit their labels exactly, rather than to within a few percent: their size no longer depends on an estimate of the final `Axis` limits.
 

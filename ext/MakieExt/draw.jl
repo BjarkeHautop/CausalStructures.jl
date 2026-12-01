@@ -34,6 +34,17 @@ struct _Prim
     attrs::NamedTuple
 end
 
+# The shape an edge end is clipped to: the node `g` (its border's outer edge),
+# inflated so the end's mark clears it. Arrowheads and circle marks are
+# stroked outlines, so the stroke paints linewidth/2 past the path coordinate;
+# without this gap a tip placed exactly on the node boundary overlaps the
+# node. The user's `edge_gap` is added on top, at both ends. Only the
+# clipping geometry is inflated; routing still sees the true nodes.
+function _clip_geom(g::_NodeGeom, mark, linewidth::Real, edge_gap::Real)
+    has_mark = mark === _Arrow || mark === _Circle
+    return _inflate(g, (has_mark ? Float32(linewidth) / 2.0f0 : 0.0f0) + Float32(edge_gap))
+end
+
 function _edge_path(
     e::CausalEdge,
     g_src::_NodeGeom,
@@ -50,19 +61,8 @@ function _edge_path(
     len = _norm2(diff)
     len < 1.0f-6 && return nothing
 
-    has_mark_src = e.src_end === _Arrow || e.src_end === _Circle
-    has_mark_dst = e.dst_end === _Arrow || e.dst_end === _Circle
-
-    # Arrowheads and circle marks are stroked outlines, so the stroke paints
-    # linewidth/2 past the path coordinate. Without this gap a tip placed
-    # exactly on the node boundary overlaps the node. The user's `edge_gap` is
-    # added on top, at both ends. Only the clipping geometry is inflated;
-    # routing still sees the true nodes.
-    half_lw = Float32(linewidth) / 2.0f0
-    gap_from = (has_mark_src ? half_lw : 0.0f0) + Float32(edge_gap)
-    gap_to = (has_mark_dst ? half_lw : 0.0f0) + Float32(edge_gap)
-    g_from = _inflate(g_src, gap_from)
-    g_to = _inflate(g_dst, gap_to)
+    g_from = _clip_geom(g_src, e.src_end, linewidth, edge_gap)
+    g_to = _clip_geom(g_dst, e.dst_end, linewidth, edge_gap)
 
     explicit =
         explicit_path === nothing ? nothing : _clip_edge_path(explicit_path, g_from, g_to)
@@ -117,24 +117,65 @@ function _circle_points(center::Point2f, radius::Float32; n::Int = 60)
     ]
 end
 
-# The shaft, arrowheads, and open circles of one edge along its clipped `path`.
-function _push_edge!(prims, e::CausalEdge, path, r_arrow::Float32, r_circle::Float32, s)
+# The center of an open circle of radius `r` marking an edge end that leaves
+# the clipping shape `g` at `tip` (on its boundary) in direction `dir`: the
+# nearest point along `dir` whose circle clears `g`. Head-on into a circle
+# node that is `r` past the tip, but where the edge meets a flat side at a
+# slant, or ends near a corner, the circle has to sit further out.
+function _circle_center(g::_NodeGeom, tip::Point2f, dir::Point2f, r::Float32)
+    clears(t) = _shape_distance(g, tip + t * dir) >= r
+    # The distance to the convex shape only grows along `dir` and is at most
+    # t, so the answer is in [r, hi]: double `hi` until it clears, capped for
+    # an edge that runs nearly along the boundary.
+    lo, hi = 0.0f0, r
+    while !clears(hi) && hi < 16.0f0 * r
+        lo, hi = hi, 2.0f0 * hi
+    end
+    for _ = 1:20
+        mid = (lo + hi) / 2.0f0
+        clears(mid) ? (hi = mid) : (lo = mid)
+    end
+    return tip + hi * dir
+end
+
+# The shaft, arrowheads, and open circles of one edge along its clipped
+# `path`, whose ends lie on the clipping shapes `g_src` and `g_dst` (see
+# `_clip_geom`).
+function _push_edge!(
+    prims,
+    e::CausalEdge,
+    path,
+    g_src::_NodeGeom,
+    g_dst::_NodeGeom,
+    r_arrow::Float32,
+    r_circle::Float32,
+    s,
+)
     m = length(path)
     tan_src = _unit(path[2] - path[1])
     tan_dst = _unit(path[m] - path[m-1])
 
-    # Pull the shaft ends back along the path (by arc length) to leave room
-    # for arrowheads.
-    trim_start = e.src_end === _Arrow ? r_arrow : 0.0f0
-    trim_end = e.dst_end === _Arrow ? r_arrow : 0.0f0
+    # Open circles: placed along the edge just clear of the clipping shape
+    # (which already sits past the true node boundary - see `_clip_geom`).
+    c_src =
+        e.src_end === _Circle ? _circle_center(g_src, path[1], tan_src, r_circle) : nothing
+    c_dst =
+        e.dst_end === _Circle ? _circle_center(g_dst, path[m], -tan_dst, r_circle) : nothing
+
+    # The shaft runs between the marks: pulled back along the path (by arc
+    # length) to an arrowhead's base, or to a circle's far side, so none of
+    # it shows between a mark and its node.
+    trim_start =
+        c_src !== nothing ? _norm2(c_src - path[1]) + r_circle :
+        e.src_end === _Arrow ? r_arrow : 0.0f0
+    trim_end =
+        c_dst !== nothing ? _norm2(c_dst - path[m]) + r_circle :
+        e.dst_end === _Arrow ? r_arrow : 0.0f0
     shaft = _trim_polyline(path, trim_start, trim_end)
+    linestyle = _fit_dashes(s.linestyle, shaft, s.linewidth)
     length(shaft) >= 2 && push!(
         prims,
-        _Prim(
-            :lines,
-            shaft,
-            (; color = s.color, linewidth = s.linewidth, linestyle = s.linestyle),
-        ),
+        _Prim(:lines, shaft, (; color = s.color, linewidth = s.linewidth, linestyle)),
     )
 
     marker = (; color = s.fill, strokecolor = s.color, strokewidth = s.linewidth)
@@ -143,19 +184,31 @@ function _push_edge!(prims, e::CausalEdge, path, r_arrow::Float32, r_circle::Flo
     e.src_end === _Arrow &&
         push!(prims, _Prim(:poly, _arrowhead_points(path[1], -tan_src, r_arrow), marker))
 
-    # Open circles: centered one radius out from `path`'s endpoint (which
-    # already sits past the true node boundary - see `_edge_path`) so the
-    # inner edge of the circle sits just clear of the node.
     circle = (; color = :white, strokecolor = s.color, strokewidth = s.linewidth)
-    e.src_end === _Circle && push!(
-        prims,
-        _Prim(:poly, _circle_points(path[1] + r_circle * tan_src, r_circle), circle),
-    )
-    e.dst_end === _Circle && push!(
-        prims,
-        _Prim(:poly, _circle_points(path[m] - r_circle * tan_dst, r_circle), circle),
-    )
+    c_src === nothing || push!(prims, _Prim(:poly, _circle_points(c_src, r_circle), circle))
+    c_dst === nothing || push!(prims, _Prim(:poly, _circle_points(c_dst, r_circle), circle))
     return prims
+end
+
+# `linestyle` with its dash pattern stretched or squeezed so the polyline
+# `pts` starts and ends on a whole dash, rather than ending on a gap or a
+# dash cut short. A solid line (`nothing` or an empty pattern) passes through.
+function _fit_dashes(linestyle, pts::AbstractVector{Point2f}, linewidth::Float32)
+    linestyle === nothing && return nothing
+    style = Makie.convert_attribute(linestyle, Makie.key"linestyle"())
+    style isa Makie.Linestyle || return linestyle
+    # Cumulative dash/gap boundaries from 0, in line widths: the first dash is
+    # [v[1], v[2]], and one period is v[end].
+    v = style.value
+    (length(v) >= 3 && linewidth > 0) || return linestyle
+    dash, period = v[2] - v[1], v[end] - v[1]
+    len = sum(_norm2(pts[i+1] - pts[i]) for i = 1:(length(pts)-1); init = 0.0f0) / linewidth
+    (dash > 0 && period > 0 && len > 0) || return linestyle
+    # Whole periods, then one closing dash. At least one period, so a short
+    # edge is squeezed to dash-gap-dash rather than drawn as one solid dash.
+    n = max(round((len - dash) / period), 1.0f0)
+    scale = len / (n * period + dash)
+    return Makie.Linestyle(Float32[(x - v[1]) * scale for x in v])
 end
 
 function _push_edge_label!(prims, path, s)
@@ -276,7 +329,9 @@ function _graph_primitives(
         path === nothing && continue
         r_arrow = s.arrow_size === nothing ? 0.4f0 * r_typical : s.arrow_size * unit
         r_circle = s.circle_size === nothing ? 0.28f0 * r_typical : s.circle_size * unit
-        _push_edge!(prims, e, path, r_arrow, r_circle, s)
+        g_src = _clip_geom(outer[src], e.src_end, s.linewidth, s.gap)
+        g_dst = _clip_geom(outer[dst], e.dst_end, s.linewidth, s.gap)
+        _push_edge!(prims, e, path, g_src, g_dst, r_arrow, r_circle, s)
         _push_edge_label!(prims, path, s)
     end
     for i = 1:n
