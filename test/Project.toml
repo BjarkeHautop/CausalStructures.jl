@@ -18,7 +18,7 @@ CausalStructures = {path = ".."}
 [compat]
 Aqua = "0.8"
 ExplicitImports = "1"
-Makie = "0.24.11"
+Makie = "0.24.17"
 NetworkLayout = "0.4.10"
 Statistics = "1"
 Sugiyama = "1"
