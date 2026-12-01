@@ -22,7 +22,7 @@ NetworkLayoutExt = "NetworkLayout"
 SugiyamaExt = "Sugiyama"
 
 [compat]
-Makie = "0.24.11"
+Makie = "0.24.17"
 NetworkLayout = "0.4.10"
 Preferences = "1"
 Random = "1"

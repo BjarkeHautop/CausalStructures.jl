@@ -1,3 +1,5 @@
+# Node positions and edge waypoints, in the layout's own (data) coordinates.
+
 # Convert layout output to the Point2f positions used by the drawing
 # primitives.
 function _positions(cg::CausalGraph, method::Symbol, kwargs)
@@ -37,57 +39,40 @@ function _positions(cg::CausalGraph, positions::AbstractDict, ::Any)
     return out
 end
 
-# Layout methods each produce coordinates on their own arbitrary scale, so
-# rescale to a common bounding-box extent (diameter 2) before Makie.plot sizes
-# the figure from it.
-#
-# Split into params + apply (rather than one function) so that `Makie.plot`
-# can compute the transform once from node positions and then apply the
-# identical affine map to `edge_paths` waypoints too, keeping them aligned
-# with the (rescaled/stretched) node positions they were computed alongside.
-function _unit_extent_params(positions::AbstractVector{Point2f})
-    n = length(positions)
-    n <= 1 && return (0.0f0, 0.0f0, 1.0f0)
-    xs = [p[1] for p in positions]
-    ys = [p[2] for p in positions]
-    cx = sum(xs) / n
-    cy = sum(ys) / n
-    extent = max(maximum(xs) - minimum(xs), maximum(ys) - minimum(ys), 1.0f-3)
-    return (cx, cy, 2.0f0 / extent)
-end
-
-_apply_unit_extent(p::Point2f, cx, cy, scale) =
-    Point2f(cx + (p[1] - cx) * scale, cy + (p[2] - cy) * scale)
-
-function _rescale_to_unit_extent(positions::Vector{Point2f})
-    length(positions) <= 1 && return positions
-    cx, cy, scale = _unit_extent_params(positions)
-    return [_apply_unit_extent(p, cx, cy, scale) for p in positions]
-end
-
-function _aspect_stretch_params(positions::AbstractVector{Point2f}, target_aspect::Real)
-    n = length(positions)
-    n <= 1 && return (0.0f0, 0.0f0, 1.0f0, 1.0f0)
-    xs = [p[1] for p in positions]
-    ys = [p[2] for p in positions]
-    cx = sum(xs) / n
-    cy = sum(ys) / n
-    bbox_w = max(maximum(xs) - minimum(xs), 1.0f-3)
-    bbox_h = max(maximum(ys) - minimum(ys), 1.0f-3)
-    current_aspect = bbox_w / bbox_h
-    sx, sy = if current_aspect < target_aspect
-        Float32(target_aspect / current_aspect), 1.0f0
-    else
-        1.0f0, Float32(current_aspect / target_aspect)
+# Merge user `edge_paths` over auto-computed ones (keyed by `(src, dst)`
+# tuples). A user tuple key names an unordered pair, so it also replaces an
+# auto path stored under the reversed tuple.
+function _merge_edge_paths(auto, user)
+    merged = Dict{Any,Any}(auto)
+    for key in keys(user)
+        key isa Tuple{Symbol,Symbol} && delete!(merged, reverse(key))
     end
-    return (cx, cy, sx, sy)
+    return merge(merged, user)
 end
 
-_apply_aspect_stretch(p::Point2f, cx, cy, sx, sy) =
-    Point2f(cx + (p[1] - cx) * sx, cy + (p[2] - cy) * sy)
-
-function _stretch_to_aspect(positions::Vector{Point2f}, target_aspect::Real)
-    length(positions) <= 1 && return positions
-    cx, cy, sx, sy = _aspect_stretch_params(positions, target_aspect)
-    return [_apply_aspect_stretch(p, cx, cy, sx, sy) for p in positions]
+# Node positions, and each edge's waypoints (`nothing` when it has none),
+# from the `layout`, `layout_kwargs`, and `edge_paths` attributes. Waypoints
+# come from `edge_paths` (keyed like any per-edge style) or from a layout
+# that routes edges itself, such as `:sugiyama`; a user path overrides the
+# layout's for the edges it names.
+function _layout_positions(cg::CausalGraph, layout, layout_kwargs, edge_paths)
+    method =
+        layout === Makie.automatic ? CausalStructures._default_layout_method(cg) : layout
+    positions, auto_paths = _positions_and_auto_edge_paths(cg, method, layout_kwargs)
+    paths = if edge_paths === nothing
+        auto_paths
+    elseif auto_paths === nothing
+        edge_paths
+    else
+        _merge_edge_paths(auto_paths, edge_paths)
+    end
+    # One element type whatever the paths, as the recipe's compute node needs.
+    waypoints = Union{Nothing,Vector{Point2f}}[
+        _waypoints(paths === nothing ? nothing : _resolve_edge(paths, e, nothing)) for
+        e in cg.edges
+    ]
+    return positions, waypoints
 end
+
+_waypoints(::Nothing) = nothing
+_waypoints(raw) = Point2f[Point2f(p[1], p[2]) for p in raw]

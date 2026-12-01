@@ -12,7 +12,7 @@ cg = DAG(directed(:A, :B), directed(:A, :C), directed(:B, :C))
 layout_positions = [pos[n] for n in nodes(cg)]
 
 function make_logo(filename, ink)
-    fig = Makie.plot(
+    fig, _, _ = Makie.plot(
         cg;
         layout = layout_positions,
         node_color = node_color,

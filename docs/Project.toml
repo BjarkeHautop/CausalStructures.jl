@@ -18,7 +18,7 @@ DocumenterDocstringStyle = {rev = "opt-out-checks", url = "https://github.com/Bj
 
 [compat]
 BenchmarkTools = "1"
-CairoMakie = "0.15"
+CairoMakie = "0.15.17"
 Documenter = "1.17"
 DocumenterCitations = "1"
 DocumenterCodeBlocks = "1"

@@ -6,7 +6,12 @@
     @test check_all_explicit_imports_via_owners(CausalStructures) === nothing
     @test check_all_explicit_imports_are_public(CausalStructures) === nothing
     @test check_no_stale_explicit_imports(CausalStructures) === nothing
-    @test check_all_qualified_accesses_via_owners(CausalStructures) === nothing
+    # The plot recipe builds on Makie's compute graph, which Makie re-exports
+    # from ComputePipeline without declaring it public.
+    @test check_all_qualified_accesses_via_owners(
+        CausalStructures;
+        ignore = (:ComputePipeline, :add_constant!, :add_input!),
+    ) === nothing
 
     # `validate` is self-qualified in `_build_graph` (core/defs.jl) to disambiguate
     # from the local `validate::Bool` keyword argument that shadows it.
@@ -22,17 +27,25 @@
     # must stay ignored to keep this check passing on the LTS (1.10) release too.
     # `Binding` and `meta` are used to introspect docstrings (e.g. to check
     # whether a method has one) and are not declared `public` in `Base.Docs`.
+    # `ComputePipeline`, `ResolveException`, `add_constant!`, `add_input!`, and
+    # `apply_transform_and_model` are the compute-graph and bounding-box hooks the
+    # plot recipe builds on, as Makie's own recipes do.
     ignore_names = (
         Symbol("@constprop"),
         :Arrow,
         :Automatic,
         :Binding,
         :Circle,
+        :ComputePipeline,
         :FigureAxisPlot,
+        :ResolveException,
         :Tail,
         :_default_layout_method,
         :_layout_edge_paths_impl,
         :_layout_impl,
+        :add_constant!,
+        :add_input!,
+        :apply_transform_and_model,
         :automatic,
         :default_rng,
         :get_extension,

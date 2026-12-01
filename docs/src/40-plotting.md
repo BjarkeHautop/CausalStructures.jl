@@ -461,12 +461,16 @@ already have an `Axis` (for example, as one panel of a larger figure), you can u
 `plot`, except for `outer_margin`, `title_gap`, `fig_size`, and `stretch_to_fig_size`,
 since those control the figure that `plot` creates.
 
+To keep the layout's own proportions, give the `Axis` `autolimitaspect = 1`, as `plot`
+does. Without it, the positions stretch to fill the `Axis`, like
+`stretch_to_fig_size = true`.
+
 Let's use this to draw the DAG and the ADMG side by side in one figure:
 
 ```@example plot
 fig = Figure(size = (900, 400))
-plot!(Axis(fig[1, 1]; aspect = DataAspect()), dag)
-plot!(Axis(fig[1, 2]; aspect = DataAspect()), admg; node_color = :salmon)
+plot!(Axis(fig[1, 1]; autolimitaspect = 1), dag)
+plot!(Axis(fig[1, 2]; autolimitaspect = 1), admg; node_color = :salmon)
 Makie.hidedecorations!.(fig.content)
 Makie.hidespines!.(fig.content)
 fig
