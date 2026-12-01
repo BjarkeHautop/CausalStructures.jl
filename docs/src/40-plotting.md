@@ -84,6 +84,19 @@ Makie.set_theme!(CausalGraphPlot = (node_color = :lightblue, linewidth = 2))
     crimson, and the `:default` key turns every other edge gray. The sections below list
     the keys each `Dict` accepts.
 
+    To style several nodes or edges at once, use a vector of keys as the key:
+
+     ```@example plot
+    plot(dag;
+        node_color = Dict([:X, :Y] => :gold),
+        edge_color = Dict([(:X, :D), (:D, :Y)] => :crimson),
+    )
+    ```
+
+    A node's or edge's own key outranks a group that contains it, so
+    `Dict([:X, :Y] => :gold, :Y => :red)` colors `X` gold and `Y` red. If two groups
+    contain the same node or edge, they must give it the same value.
+
 ## [Layout](@id plot-layouts)
 
 The `layout` keyword controls where the nodes are placed. For DAGs, it defaults to
@@ -140,7 +153,8 @@ plot(dag; layout = Dict(
 
 ## Styling nodes
 
-A per-node `Dict` is keyed by node name, with `:default` as a fallback.
+A per-node `Dict` is keyed by node name or a vector of node names, with `:default` as a
+fallback.
 
 | Keyword             | Default                             | Controls                        |
 | ------------------- | ------------------------------------ | -------------------------------- |
@@ -209,6 +223,10 @@ A per-edge `Dict` can use the following keys, checked in this order:
  2. a `(src, dst)` tuple for the node pair, in either order
  3. an edge-type symbol (`:directed`, `:undirected`, `:bidirected`, `:partially_directed`, `:partially_undirected`, `:partial`)
  4. `:default` as a fallback
+
+Each of the first three can also be given as a vector of such keys, e.g.
+`[(:A, :X), (:X, :Y)]` or `[:directed, :bidirected]`, which applies at the same step, after
+a key of its own.
 
 | Keyword          | Default   | Controls               |
 | ---------------- | --------- | ----------------------- |
@@ -478,7 +496,9 @@ fig
 
 ## Combining options
 
-Here we combine some of the styling options above to plot a PAG:
+Here we combine some of the styling options above to plot a PAG. We use groups to mark
+`C` and `K`, which have circle marks on their edges into `X`, and to thicken the path
+`X --> D --> Y`:
 
 ```@example plot
 pag = PAG(
@@ -490,10 +510,11 @@ plot(
     layout           = :spring,
     node_color       = Dict(:X => :skyblue, :Y => :gold, :default => :whitesmoke),
     node_strokecolor = Dict(:X => :royalblue, :Y => :darkorange, :default => :slategray),
-    node_shape       = Dict(:K => :square, :default => :circle),
-    node_linestyle   = Dict(:K => :dash, :default => nothing),
+    node_shape       = Dict([:C, :K] => :square, :default => :circle),
+    node_linestyle   = Dict([:C, :K] => :dash, :default => nothing),
     edge_color       = Dict(:partially_directed => :royalblue, :default => :darkslategray),
     edge_linestyle   = Dict(:partially_directed => :dash),
+    linewidth        = Dict([(:X, :D), (:D, :Y)] => 3.0, :default => 1.5),
     curvature        = Dict((:K, :Y) => 0.3),
     edge_labels      = Dict((:K, :X) => "cool"),
     node_label_color = Dict(:X => :navy, :Y => :saddlebrown, :default => :black),

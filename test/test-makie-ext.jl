@@ -659,6 +659,61 @@ end
     @test ext._resolve_edge(val, e_ax, :fallback) == :blue
 end
 
+@testitem "MakieExt: a vector or set key styles a group of nodes or edges" tags =
+    [:unit, :plot] begin
+    using Makie
+
+    ext = Base.get_extension(CausalStructures, :MakieExt)
+
+    # Nodes: a group applies to each member; a node's own key outranks it.
+    val = Dict([:X, :Y] => :gold, :Y => :red, :default => :white)
+    @test ext._resolve_node(val, :X, :fallback) == :gold
+    @test ext._resolve_node(val, :Y, :fallback) == :red
+    @test ext._resolve_node(val, :Z, :fallback) == :white
+    @test ext._resolve_node(Dict(Set([:X, :Y]) => :gold), :Y, :fallback) == :gold
+    @test ext._resolve_node(Dict([:X] => :gold), :Z, :fallback) == :fallback
+    # A group may set `nothing`, e.g. to size its nodes to their labels.
+    @test ext._resolve_node(Dict([:X] => nothing), :X, 0.1) === nothing
+
+    # Overlapping groups must agree.
+    @test ext._resolve_node(Dict([:X, :Y] => :gold, [:Y, :Z] => :gold), :Y, :f) == :gold
+    @test_throws ArgumentError ext._resolve_node(
+        Dict([:X, :Y] => :gold, [:Y, :Z] => :red),
+        :Y,
+        :f,
+    )
+
+    # Edges: groups of pairs (either order), exact edges, or edge types.
+    e_ax = CausalStructures.directed(:A, :X)
+    e_xy = CausalStructures.directed(:X, :Y)
+    e_bi = CausalStructures.bidirected(:X, :Y)
+    val = Dict([(:A, :X), (:Y, :X)] => :red, :default => :black)
+    @test ext._resolve_edge(val, e_ax, :f) == :red
+    @test ext._resolve_edge(val, e_xy, :f) == :red
+    @test ext._resolve_edge(val, CausalStructures.directed(:A, :Y), :f) == :black
+    @test ext._resolve_edge(Dict([e_bi] => :red), e_bi, :f) == :red
+    @test ext._resolve_edge(Dict([e_bi] => :red), e_xy, :f) == :f
+    val = Dict([:directed, :bidirected] => :navy)
+    @test ext._resolve_edge(val, e_bi, :f) == :navy
+    @test ext._resolve_edge(val, CausalStructures.undirected(:X, :Y), :f) == :f
+
+    # A group sits at its members' level: a pair group outranks a type key, and
+    # an exact edge outranks a pair group.
+    val = Dict([(:X, :Y)] => :red, :directed => :blue)
+    @test ext._resolve_edge(val, e_xy, :f) == :red
+    val = Dict(e_xy => :green, [(:X, :Y)] => :red)
+    @test ext._resolve_edge(val, e_xy, :f) == :green
+
+    # And end to end through the recipe.
+    dag = DAG("A --> X, X --> Y")
+    fig = Makie.plot(
+        dag;
+        node_color = Dict([:X, :Y] => :gold),
+        edge_color = Dict([(:A, :X), (:X, :Y)] => :red),
+    )
+    @test fig isa Makie.FigureAxisPlot
+end
+
 @testitem "Makie.plot: plottype routes CausalGraph to CausalGraphPlot" tags = [:unit, :plot] begin
     using Makie
 
