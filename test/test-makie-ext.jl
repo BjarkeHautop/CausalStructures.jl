@@ -682,6 +682,44 @@ end
         center = ext._circle_center(sq, tip, dir, r)
         @test ext._shape_distance(sq, center) ≈ r atol = 1.0f-3
     end
+
+    # The shaft starts on the circle's far side, so none of it shows between
+    # the circle and its node.
+    e = CausalStructures.UNKNOWN("S o-> T").edges[1]
+    dir = ext._unit(P(1, -0.8))
+    tip = dir * ext._boundary_distance(sq, dir)
+    path = [tip, tip + 100.0f0 * dir]
+    g_dst = ext._NodeGeom(path[2] + 10.0f0 * dir, :circle, 10.0f0, 10.0f0)
+    s = (; color = :black, fill = :black, linewidth = 1.0f0, linestyle = nothing)
+    prims = ext._push_edge!(ext._Prim[], e, path, sq, g_dst, 5.0f0, r, s)
+    shaft = only(p.arg for p in prims if p.kind === :lines)
+    center = ext._circle_center(sq, tip, dir, r)
+    @test ext._norm2(shaft[1] - center) ≈ r atol = 1.0f-3
+end
+
+@testitem "MakieExt: _fit_dashes ends a dashed edge on a whole dash" tags = [:unit, :plot] begin
+    using Makie
+
+    ext = Base.get_extension(CausalStructures, :MakieExt)
+    P = Makie.Point2f
+    lw = 2.0f0
+
+    @test ext._fit_dashes(nothing, [P(0, 0), P(100, 0)], lw) === nothing
+    @test ext._fit_dashes(:solid, [P(0, 0), P(100, 0)], lw) === :solid
+
+    # Whatever the length, the fitted pattern spans it in whole periods plus a
+    # closing dash, and keeps close to the original period.
+    period0 = Makie.convert_attribute(:dash, Makie.key"linestyle"()).value[end]
+    for len in (7.0f0, 50.0f0, 123.4f0, 500.0f0)
+        pts = [P(0, 0), P(len / 2, 0), P(len / 2, len / 2)]  # arc length `len`
+        v = ext._fit_dashes(:dash, pts, lw).value
+        dash, period = v[2], v[end]
+        n = (len / lw - dash) / period
+        @test n ≈ round(n) atol = 1.0f-3
+        # Even a short edge keeps a gap, so it never looks solid.
+        @test round(n) >= 1
+        len >= 50 && @test 0.7 < period / period0 < 1.4
+    end
 end
 
 @testitem "MakieExt: a vector or set key styles a group of nodes or edges" tags =

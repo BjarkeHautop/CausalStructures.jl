@@ -155,18 +155,27 @@ function _push_edge!(
     tan_src = _unit(path[2] - path[1])
     tan_dst = _unit(path[m] - path[m-1])
 
-    # Pull the shaft ends back along the path (by arc length) to leave room
-    # for arrowheads.
-    trim_start = e.src_end === _Arrow ? r_arrow : 0.0f0
-    trim_end = e.dst_end === _Arrow ? r_arrow : 0.0f0
+    # Open circles: placed along the edge just clear of the clipping shape
+    # (which already sits past the true node boundary - see `_clip_geom`).
+    c_src =
+        e.src_end === _Circle ? _circle_center(g_src, path[1], tan_src, r_circle) : nothing
+    c_dst =
+        e.dst_end === _Circle ? _circle_center(g_dst, path[m], -tan_dst, r_circle) : nothing
+
+    # The shaft runs between the marks: pulled back along the path (by arc
+    # length) to an arrowhead's base, or to a circle's far side, so none of
+    # it shows between a mark and its node.
+    trim_start =
+        c_src !== nothing ? _norm2(c_src - path[1]) + r_circle :
+        e.src_end === _Arrow ? r_arrow : 0.0f0
+    trim_end =
+        c_dst !== nothing ? _norm2(c_dst - path[m]) + r_circle :
+        e.dst_end === _Arrow ? r_arrow : 0.0f0
     shaft = _trim_polyline(path, trim_start, trim_end)
+    linestyle = _fit_dashes(s.linestyle, shaft, s.linewidth)
     length(shaft) >= 2 && push!(
         prims,
-        _Prim(
-            :lines,
-            shaft,
-            (; color = s.color, linewidth = s.linewidth, linestyle = s.linestyle),
-        ),
+        _Prim(:lines, shaft, (; color = s.color, linewidth = s.linewidth, linestyle)),
     )
 
     marker = (; color = s.fill, strokecolor = s.color, strokewidth = s.linewidth)
@@ -175,18 +184,31 @@ function _push_edge!(
     e.src_end === _Arrow &&
         push!(prims, _Prim(:poly, _arrowhead_points(path[1], -tan_src, r_arrow), marker))
 
-    # Open circles: placed along the edge just clear of the clipping shape
-    # (which already sits past the true node boundary - see `_clip_geom`).
     circle = (; color = :white, strokecolor = s.color, strokewidth = s.linewidth)
-    if e.src_end === _Circle
-        c = _circle_center(g_src, path[1], tan_src, r_circle)
-        push!(prims, _Prim(:poly, _circle_points(c, r_circle), circle))
-    end
-    if e.dst_end === _Circle
-        c = _circle_center(g_dst, path[m], -tan_dst, r_circle)
-        push!(prims, _Prim(:poly, _circle_points(c, r_circle), circle))
-    end
+    c_src === nothing || push!(prims, _Prim(:poly, _circle_points(c_src, r_circle), circle))
+    c_dst === nothing || push!(prims, _Prim(:poly, _circle_points(c_dst, r_circle), circle))
     return prims
+end
+
+# `linestyle` with its dash pattern stretched or squeezed so the polyline
+# `pts` starts and ends on a whole dash, rather than ending on a gap or a
+# dash cut short. A solid line (`nothing` or an empty pattern) passes through.
+function _fit_dashes(linestyle, pts::AbstractVector{Point2f}, linewidth::Float32)
+    linestyle === nothing && return nothing
+    style = Makie.convert_attribute(linestyle, Makie.key"linestyle"())
+    style isa Makie.Linestyle || return linestyle
+    # Cumulative dash/gap boundaries from 0, in line widths: the first dash is
+    # [v[1], v[2]], and one period is v[end].
+    v = style.value
+    (length(v) >= 3 && linewidth > 0) || return linestyle
+    dash, period = v[2] - v[1], v[end] - v[1]
+    len = sum(_norm2(pts[i+1] - pts[i]) for i = 1:(length(pts)-1); init = 0.0f0) / linewidth
+    (dash > 0 && period > 0 && len > 0) || return linestyle
+    # Whole periods, then one closing dash. At least one period, so a short
+    # edge is squeezed to dash-gap-dash rather than drawn as one solid dash.
+    n = max(round((len - dash) / period), 1.0f0)
+    scale = len / (n * period + dash)
+    return Makie.Linestyle(Float32[(x - v[1]) * scale for x in v])
 end
 
 function _push_edge_label!(prims, path, s)
