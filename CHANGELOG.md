@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changes
+
+- `plot` draws nodes, labels, edges, and arrowheads in pixel space, from the node positions projected through the `Axis`. Nodes keep their size when zooming, and stay round in an `Axis` whose x and y scales differ, so `plot!` no longer needs `aspect = DataAspect()`; give the `Axis` `autolimitaspect = 1` to keep the layout's proportions, as `plot` now does. `stretch_to_fig_size = true` now only stretches the positions.
+- Changing a `plot` attribute after the fact updates the drawn nodes and edges in place, and only reruns the steps that depend on it: a style change no longer reruns the layout algorithm, and a zoom or resize only redoes the pixel geometry.
+
 ### Bug fixes
 
 - `plot`: arrowheads and open-circle (`o`) endpoints no longer grow with long node labels.
+- `plot`: text-fit nodes now fit their labels exactly, rather than to within a few percent: their size no longer depends on an estimate of the final `Axis` limits.
 
 ## [1.4.0] - 2026-11-27
 
