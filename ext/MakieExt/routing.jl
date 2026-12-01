@@ -1,7 +1,7 @@
 # Automatic edge routing: bends an edge around any non-incident node it would
 # otherwise cross.
-# Coordinates are axis data space; Makie draws with `aspect = DataAspect()`,
-# so Euclidean distance there is already isotropic and needs no conversion.
+# Coordinates are pixels (see draw.jl), so Euclidean distance is isotropic
+# whatever the Axis's aspect.
 
 _unit(p::Point2f) =
     (n = _norm2(p); n < 1.0f-6 ? Point2f(0, 0) : Point2f(p[1] / n, p[2] / n))

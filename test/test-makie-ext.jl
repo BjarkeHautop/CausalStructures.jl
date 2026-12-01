@@ -190,34 +190,67 @@ end
     end
 end
 
-@testitem "MakieExt: _stretch_to_aspect stretches the narrower bbox dimension to match the target" tags =
+@testitem "MakieExt: _limits_rect leaves room for every node at one scale" tags =
     [:unit, :plot] begin
     using Makie
+    using Makie: Point2f
 
     ext = Base.get_extension(CausalStructures, :MakieExt)
+    none = Point2f[]
 
-    # n <= 1: nothing to stretch, positions come back unchanged.
-    @test ext._stretch_to_aspect(Point2f[], 2.0) == Point2f[]
-    one_pos = [Point2f(1, 2)]
-    @test ext._stretch_to_aspect(one_pos, 2.0) == one_pos
+    # Two nodes 2 units apart, 40 px out from their centers, in 400 x 300 px:
+    # 2s + 80 = 400 gives 160 px per unit, so 40 px is 0.25 units.
+    rect = ext._limits_rect(
+        [Point2f(0, 0), Point2f(2, 0)],
+        [(40.0f0, 40.0f0), (40.0f0, 40.0f0)],
+        zeros(Float32, 2),
+        none,
+        (400, 300),
+    )
+    @test Makie.origin(rect) ≈ Point2f(-0.25, -0.25) atol = 1.0f-4
+    @test Makie.widths(rect) ≈ Point2f(2.5, 0.5) atol = 1.0f-4
 
-    # A tall, narrow bbox (width 1, height 4, aspect 0.25) widened to aspect 2:
-    # x spreads out, y is untouched.
-    positions = [Point2f(-0.5f0, -2.0f0), Point2f(0.5f0, 2.0f0)]
-    stretched = ext._stretch_to_aspect(positions, 2.0)
-    xs = [p[1] for p in stretched]
-    ys = [p[2] for p in stretched]
-    @test (maximum(xs) - minimum(xs)) / (maximum(ys) - minimum(ys)) ≈ 2.0f0
-    @test ys == [-2.0f0, 2.0f0]
+    # The scarcer dimension sets the scale: the same nodes stacked vertically
+    # in 400 x 200 px get 60 px per unit (2s + 80 = 200).
+    rect = ext._limits_rect(
+        [Point2f(0, 0), Point2f(0, 2)],
+        [(40.0f0, 40.0f0), (40.0f0, 40.0f0)],
+        zeros(Float32, 2),
+        none,
+        (400, 200),
+    )
+    @test Makie.widths(rect)[2] ≈ 2 + 80 / 60 atol = 1.0f-3
 
-    # A wide, short bbox (width 4, height 1, aspect 4) narrowed to aspect 2:
-    # y spreads out, x is untouched.
-    positions2 = [Point2f(-2.0f0, -0.5f0), Point2f(2.0f0, 0.5f0)]
-    stretched2 = ext._stretch_to_aspect(positions2, 2.0)
-    xs2 = [p[1] for p in stretched2]
-    ys2 = [p[2] for p in stretched2]
-    @test (maximum(xs2) - minimum(xs2)) / (maximum(ys2) - minimum(ys2)) ≈ 2.0f0
-    @test xs2 == [-2.0f0, 2.0f0]
+    # Extra points (edge waypoints, bowed-edge apexes) widen the rectangle.
+    rect = ext._limits_rect(
+        [Point2f(0, 0), Point2f(2, 0)],
+        [(40.0f0, 40.0f0), (40.0f0, 40.0f0)],
+        zeros(Float32, 2),
+        [Point2f(1, 3)],
+        (400, 300),
+    )
+    @test Makie.origin(rect)[2] + Makie.widths(rect)[2] ≈ 3
+
+    # Extents in data units (a fixed `node_radius`) add as they are.
+    rect = ext._limits_rect(
+        [Point2f(0, 0), Point2f(2, 0)],
+        [(0.0f0, 0.0f0), (0.0f0, 0.0f0)],
+        Float32[0.5, 0.5],
+        none,
+        (400, 300),
+    )
+    @test Makie.origin(rect)[1] ≈ -0.5 atol = 1.0f-4
+    @test Makie.widths(rect)[1] ≈ 3 atol = 1.0f-4
+
+    # A lone node still gets a rectangle of positive size.
+    rect = ext._limits_rect(
+        [Point2f(1, 1)],
+        [(20.0f0, 20.0f0)],
+        zeros(Float32, 1),
+        none,
+        (400, 300),
+    )
+    @test all(>(0), Makie.widths(rect))
 end
 
 @testitem "Makie.plot: arrow_fill defaults to edge color and accepts hollow arrowheads" tags =
@@ -542,8 +575,7 @@ end
         [(Makie.Point2f(1, 0.05), 0.1f0)],
         0.0f0,
         nothing,
-        100.0f0,
-        1.5,
+        0.015,
         Makie.Point2f[Makie.Point2f(0, 0), Makie.Point2f(1, -0.6), Makie.Point2f(2, 0)],
     )
     @test overridden[2][2] < 0 # follows the override's own bend, not the router's
@@ -635,28 +667,52 @@ end
     @test Makie.plottype(dag) === ext.CausalGraphPlot
 end
 
-@testitem "Makie.plot: resizing the figure re-solves node/label sizing live" tags =
+@testitem "Makie.plot: resizing the figure keeps nodes their pixel size" tags =
     [:unit, :plot] begin
     using Makie
     using NetworkLayout
 
     dag = DAG(directed(:A, :B), directed(:B, :C))
-    fig, ax, plt = Makie.plot(dag; layout = :stress, fig_size = (300, 300))
-    n_plots = length(plt.plots)
+    fig, ax, plt = Makie.plot(dag; layout = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)])
+    children = copy(plt.plots)
 
     # Node bodies are drawn after all edges (2 edges * (line + arrowhead) = 4,
-    # so plots 5/6/7 are node A/B/C's poly).
-    node_poly = plt.plots[5]
-    bbox_before = Makie.widths(Makie.data_limits(node_poly))
+    # so plots 5/7/9 are node A/B/C's outline, each followed by its label).
+    width(pts) = -(reverse(extrema(first.(pts)))...)
+    node_width() = width(plt.plots[5][1][])
+    center(i) = sum(extrema(first.(plt.plots[i][1][]))) / 2
+    w_before, gap_before = node_width(), center(7) - center(5)
 
-    # A much bigger canvas needs a smaller node radius in data units to keep
-    # the same on-screen (pixel) node size - and this should happen from the
-    # resize alone, with no attribute touched.
-    resize!(fig.scene, 1200, 1200)
-    bbox_after = Makie.widths(Makie.data_limits(plt.plots[5]))
+    # A bigger canvas spreads the nodes further apart, but they keep their
+    # size - from the resize alone, with no attribute touched, and by updating
+    # the existing children rather than replacing them.
+    resize!(fig.scene, 1200, 900)
+    @test node_width() ≈ w_before
+    @test center(7) - center(5) > 1.5 * gap_before
+    @test all(plt.plots .=== children)
+end
 
-    @test length(plt.plots) == n_plots
-    @test bbox_after[1] < bbox_before[1]
+@testitem "Makie.plot: nodes keep their size and shape when zooming or in a stretched Axis" tags =
+    [:unit, :plot] begin
+    using Makie
+
+    dag = DAG(directed(:A, :B))
+    width(pts, d) = -(reverse(extrema(p[d] for p in pts))...)
+
+    # Zooming in spreads the nodes apart without enlarging them.
+    fig, ax, plt = Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)])
+    w = width(plt.plots[3][1][], 1)
+    Makie.limits!(ax, 0.5, 1.5, -0.5, 0.5)
+    @test width(plt.plots[3][1][], 1) ≈ w
+
+    # In an Axis whose x and y scales differ (no `DataAspect`), circles stay
+    # round, since they are drawn in pixels.
+    fig = Makie.Figure(; size = (900, 300))
+    ax = Makie.Axis(fig[1, 1])
+    plt = Makie.plot!(ax, dag; layout = [(0.0, 0.0), (2.0, 1.0)])
+    Makie.reset_limits!(ax)
+    outline = plt.plots[3][1][]
+    @test width(outline, 1) ≈ width(outline, 2) rtol = 1.0e-3
 end
 
 @testitem "Makie.plot!: composes into a caller-built Figure alongside another panel" tags =
@@ -688,18 +744,32 @@ end
 
     dag = DAG(directed(:A, :B), directed(:B, :C))
     fig, ax, plt = Makie.plot(dag; layout = :stress)
-    n_before = length(plt.plots)
+    children = copy(plt.plots)
+    positions = plt.node_positions[]
 
-    # A style change redraws (clears + recreates the fixed set of child
-    # subplots) rather than erroring or silently accumulating orphaned ones.
+    # A style change updates the existing child plots in place, rather than
+    # erroring or accumulating orphaned ones, and doesn't rerun the layout.
     plt.node_color[] = :red
-    @test length(plt.plots) == n_before
+    @test all(plt.plots .=== children)
+    @test Makie.to_color(plt.plots[5].color[]) == Makie.to_color(:red)
+    @test plt.node_positions[] === positions
 
     plt.curvature[] = 0.3
-    @test length(plt.plots) == n_before
+    @test all(plt.plots .=== children)
 
     plt.node_labels[] = Dict(:A => "Treated")
-    @test length(plt.plots) == n_before
+    @test all(plt.plots .=== children)
+    @test only(plt.plots[6].text[]) == "Treated"
+
+    # Dashing a border adds a child plot per node, so the children are
+    # replaced, still in drawing order.
+    plt.node_linestyle[] = :dash
+    @test length(plt.plots) == length(children) + 3
+    @test plt.plots[end] isa Makie.Text
+
+    # A layout change does rerun the layout.
+    plt.layout[] = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)]
+    @test plt.node_positions[] !== positions
 end
 
 @testitem "Makie.plot: layout_kwargs forwards extra keywords to the layout algorithm" tags =
@@ -793,16 +863,18 @@ end
     @test_throws ArgumentError label_pos(; edge_label_shift = Dict((:A, :B) => 2.0))
 
     # A larger edge_label_distance pushes the label further from the
-    # (horizontal) line, i.e. a bigger |y|.
-    y_near = abs(label_pos(; edge_label_distance = 5.0)[2])
-    y_far = abs(label_pos(; edge_label_distance = 50.0)[2])
-    @test y_far > y_near
+    # (horizontal) line, by that many pixels.
+    function offset(; kwargs...)
+        plots =
+            Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)], edge_labels = "e", kwargs...).plot.plots
+        return abs(plots[3][1][][1][2] - plots[1][1][][1][2])
+    end
+    @test offset(; edge_label_distance = 5.0) ≈ 5
+    @test offset(; edge_label_distance = 50.0) ≈ 50
 
     # With edge_label_distance left as `nothing` (the default), the gap
     # scales with edge_label_fontsize instead of staying fixed.
-    y_small_font = abs(label_pos(; edge_label_fontsize = 8.0)[2])
-    y_big_font = abs(label_pos(; edge_label_fontsize = 40.0)[2])
-    @test y_big_font > y_small_font
+    @test offset(; edge_label_fontsize = 40.0) > offset(; edge_label_fontsize = 8.0)
 
     # Both accept a per-edge Dict too.
     fig = Makie.plot(
@@ -815,78 +887,108 @@ end
     @test fig isa Makie.FigureAxisPlot
 end
 
+@testsnippet MakieEdgeEnds begin
+    using Makie
+
+    # For a plot of `dag`'s A --> B laid out left to right: how far (pixels)
+    # the shaft starts from A's center, and how far its end and the
+    # arrowhead's tip stop short of B's center. Measured from the nodes, these
+    # don't depend on the scale the Axis limits happen to give. `unit` is the
+    # pixels in one unit of `node_radius`, `arrow_size`, and `circle_size`:
+    # half the layout's width.
+    function edge_ends(dag; kwargs...)
+        plt = Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)], kwargs...).plot
+        a, b = plt.anchor_pixels[][1:2]
+        shaft = plt.plots[1][1][]
+        tip = plt.plots[2][1][][1]
+        return (;
+            start = shaft[1][1] - a[1],
+            shaft_end = b[1] - shaft[end][1],
+            tip = b[1] - tip[1],
+            unit = (b[1] - a[1]) / 2,
+        )
+    end
+end
+
 @testitem "Makie.plot: a thick node border is drawn outside the node, clear of edges" tags =
-    [:unit, :plot] begin
+    [:unit, :plot] setup = [MakieEdgeEnds] begin
     using Makie
 
     dag = DAG(directed(:A, :B))
     edge_plots(; kwargs...) =
         Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)], kwargs...).plot.plots
-    shaft_start(; kwargs...) = edge_plots(; kwargs...)[1][1][][1][1]
-    tip(; kwargs...) = edge_plots(; kwargs...)[2][1][][1][1]
+    ends(; kwargs...) = edge_ends(dag; kwargs...)
 
-    # Half the border is stroked outside the node, so a thicker border moves
-    # both edge ends outward, the arrowhead included.
-    @test shaft_start(; node_strokewidth = 20.0) > shaft_start()
-    @test tip(; node_strokewidth = 20.0) < tip()
+    # The border is drawn outside the node and edges stop at its outer edge,
+    # so a thicker border moves both edge ends outward, the arrowhead
+    # included, by the extra width (18 px).
+    @test ends(; node_strokewidth = 20.0).start ≈ ends().start + 18 atol = 1.0e-3
+    @test ends(; node_strokewidth = 20.0).tip ≈ ends().tip + 18 atol = 1.0e-3
 
     # Only the border of the node at that end counts.
-    @test tip(; node_strokewidth = Dict(:A => 20.0, :default => 2.0)) ≈ tip()
-    @test tip(; node_strokewidth = Dict(:B => 20.0, :default => 2.0)) ≈
-          tip(; node_strokewidth = 20.0)
+    @test ends(; node_strokewidth = Dict(:A => 20.0, :default => 2.0)).tip ≈ ends().tip
+    @test ends(; node_strokewidth = Dict(:B => 20.0, :default => 2.0)).tip ≈
+          ends(; node_strokewidth = 20.0).tip
 
     # `node_radius` is the space inside the border: the outline is drawn half
-    # a stroke further out, and the last, invisible Poly reaches the border's
-    # outer edge, so the Axis limits leave room for all of it.
+    # a stroke (10 px) further out.
+    unit = ends(; node_radius = 0.2, node_strokewidth = 20.0).unit
     plots = edge_plots(; node_radius = 0.2, node_strokewidth = 20.0)
-    reach(pts) = maximum(p -> abs(p[1]), pts)
     nodes = [p for p in plots if p isa Makie.Poly && p.strokewidth[] == 20]
-    drawn = reach(nodes[1][1][])
-    outer = reach(plots[end][1][][1])
-    @test Makie.to_color(plots[end].color[]) == Makie.to_color(:transparent)
-    @test 0.2 < drawn < outer
-    @test outer - 0.2 ≈ 2 * (drawn - 0.2) rtol = 1e-4
+    xs = first.(nodes[1][1][])
+    @test (maximum(xs) - minimum(xs)) / 2 ≈ 0.2 * unit + 10 rtol = 1e-3
+
+    # The Axis limits leave room for the border's outer edge, a whole stroke
+    # out: every node lies inside the Axis.
+    fig, ax, plt =
+        Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)], node_strokewidth = 20.0)
+    w, h = Makie.widths(ax.scene.viewport[])
+    for p in plt.plots
+        p isa Makie.Poly || continue
+        for q in p[1][]
+            @test 10 <= q[1] <= w - 10 && 10 <= q[2] <= h - 10
+        end
+    end
 end
 
 @testitem "Makie.plot: edge_gap pulls edge ends back from the node border" tags =
-    [:unit, :plot] begin
+    [:unit, :plot] setup = [MakieEdgeEnds] begin
     using Makie
 
     dag = DAG(directed(:A, :B))
     edge_plots(; kwargs...) =
         Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)], kwargs...).plot.plots
-    shaft_start(; kwargs...) = edge_plots(; kwargs...)[1][1][][1][1]
-    tip(; kwargs...) = edge_plots(; kwargs...)[2][1][][1][1]
+    ends(; kwargs...) = edge_ends(dag; kwargs...)
 
-    @test shaft_start(; edge_gap = 10.0) > shaft_start()
-    @test tip(; edge_gap = 10.0) < tip()
+    # In pixels, at both ends.
+    @test ends(; edge_gap = 10.0).start ≈ ends().start + 10 atol = 1.0e-3
+    @test ends(; edge_gap = 10.0).tip ≈ ends().tip + 10 atol = 1.0e-3
 
     # Resolves per edge like the other edge styling keywords.
-    @test shaft_start(; edge_gap = Dict((:A, :B) => 10.0, :default => 0.0)) ≈
-          shaft_start(; edge_gap = 10.0)
+    @test ends(; edge_gap = Dict((:A, :B) => 10.0, :default => 0.0)).start ≈
+          ends(; edge_gap = 10.0).start
 
     # Negative gaps are rejected, including through a per-edge Dict.
     @test_throws ArgumentError edge_plots(; edge_gap = -10.0)
     @test_throws ArgumentError edge_plots(; edge_gap = Dict((:A, :B) => -1.0))
 
     # A gap too large to fit between the nodes drops the edge instead of
-    # drawing it reversed; only the two nodes (Poly + Text each) and the
-    # invisible Poly setting the limits remain.
+    # drawing it reversed; only the two nodes (Poly + Text each) remain.
     plots = edge_plots(; edge_gap = 10_000.0)
-    @test length(plots) == 5
+    @test length(plots) == 4
     @test all(p -> !(p isa Makie.Lines), plots)
 end
 
-@testitem "Makie.plot: arrow_size and circle_size resolve per edge" tags = [:unit, :plot] begin
+@testitem "Makie.plot: arrow_size and circle_size resolve per edge" tags = [:unit, :plot] setup =
+    [MakieEdgeEnds] begin
     using Makie
 
-    # A --> B: plots[1] is the shaft (Lines), trimmed back by the arrowhead
-    # length at B, so a bigger arrow_size ends the shaft further left.
+    # The shaft is trimmed back from the arrowhead's tip by its length.
     dag = DAG(directed(:A, :B))
-    shaft_end(; kwargs...) =
-        Makie.plot(dag; layout = [(0.0, 0.0), (2.0, 0.0)], kwargs...).plot.plots[1][1][][end][1]
-
-    @test shaft_end(; arrow_size = 0.3) < shaft_end(; arrow_size = 0.1)
+    shaft_end(; kwargs...) = edge_ends(dag; kwargs...).shaft_end
+    big = edge_ends(dag; arrow_size = 0.3)
+    @test big.shaft_end ≈ big.tip + 0.3 * big.unit rtol = 1.0e-4
+    @test big.shaft_end ≈ shaft_end(; arrow_size = 0.1) + 0.2 * big.unit rtol = 1.0e-4
     @test shaft_end(; arrow_size = Dict((:A, :B) => 0.3, :default => 0.1)) ≈
           shaft_end(; arrow_size = 0.3)
     @test shaft_end(; arrow_size = Dict(:bidirected => 0.3, :default => 0.1)) ≈
@@ -998,20 +1100,22 @@ end
     function widths(; kwargs...)
         plt = Makie.plot(g; layout = positions, kwargs...).plot
         width(pts) = -(reverse(extrema(p[1] for p in pts))...)
-        return width(plt.plots[1][1][]), width(plt.plots[3][1][])
+        # Pixels per unit of `node_radius`: half the layout's width.
+        a, b = plt.anchor_pixels[][1:2]
+        return width(plt.plots[1][1][]), width(plt.plots[3][1][]), (b[1] - a[1]) / 2
     end
 
-    w_a, w_b = widths()
+    w_a, w_b, _ = widths()
     @test w_a ≈ w_b
 
     # A fixed radius for A only; B keeps fitting its label. With no border,
     # the outline is drawn at exactly that radius.
-    w_a, w_b = widths(; node_radius = Dict(:A => 0.5), node_strokewidth = 0.0)
-    @test w_a ≈ 1.0
+    w_a, w_b, unit = widths(; node_radius = Dict(:A => 0.5), node_strokewidth = 0.0)
+    @test w_a ≈ unit rtol = 1e-3
     @test w_b < w_a
 
     # Extra padding for A only.
-    w_a, w_b = widths(; node_padding = Dict(:A => 30.0))
+    w_a, w_b, _ = widths(; node_padding = Dict(:A => 30.0))
     @test w_a > w_b
 end
 

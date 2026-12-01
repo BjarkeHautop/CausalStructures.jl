@@ -59,37 +59,27 @@ function _shape_polygon(g::_NodeGeom; n::Int = 60)
     ]
 end
 
-# A dashed border is stroked separately, since `poly!`'s own stroke is solid.
-# `parent` is whatever a Makie plotting call accepts as its target - an Axis,
-# or (from the `CausalGraphPlot` recipe) the recipe's own `Plot` object.
-function _draw_node!(
-    parent,
-    g::_NodeGeom;
-    color = :white,
-    strokecolor = :black,
-    strokewidth = 1.5f0,
-    linestyle = nothing,
-)
-    pts = _shape_polygon(g)
-    if linestyle === nothing
-        Makie.poly!(
-            parent,
-            pts;
-            color = color,
-            strokecolor = strokecolor,
-            strokewidth = strokewidth,
-        )
-    else
-        Makie.poly!(parent, pts; color = color, strokewidth = 0)
-        Makie.lines!(
-            parent,
-            pts;
-            color = strokecolor,
-            linewidth = strokewidth,
-            linestyle = linestyle,
-        )
+# Each node's size inside its border, as pixel half-extents, and the radius
+# its arrowheads and circle markers scale with, from the resolved node styles
+# (see `_node_styles`), for the nodes sized to fit their label: a
+# one-character circle node at its font size, so long labels don't inflate
+# them. Nodes with a fixed `node_radius` get zeros here and their size in
+# `_graph_primitives`, which knows the scale.
+function _node_sizes(styles)
+    half_extents = Vector{NTuple{2,Float32}}(undef, length(styles))
+    marker_radii = Vector{Float32}(undef, length(styles))
+    for (i, s) in enumerate(styles)
+        if s.radius !== nothing
+            half_extents[i] = (0.0f0, 0.0f0)
+            marker_radii[i] = 0.0f0
+        else
+            hw, hh = _text_fit_pixel_size(s.label, s.shape, s.fontsize, s.font, s.padding)
+            half_extents[i] = (max(6.0f0, hw), max(6.0f0, hh))
+            ref, _ = _text_fit_pixel_size("X", :circle, s.fontsize, s.font, s.padding)
+            marker_radii[i] = max(6.0f0, ref)
+        end
     end
-    return nothing
+    return half_extents, marker_radii
 end
 
 # LaTeXStrings and `rich` text are measured through their string form, which
@@ -117,8 +107,7 @@ function _text_pixel_size(label, fontsize::Real, font)
 end
 
 # Half-extents (pixels) fitting `label` inside a node of the given shape, with
-# `padding` clear on every side. Pixels because text is fixed-pixel-sized;
-# the caller converts to data units once it picks the ratio.
+# `padding` clear on every side.
 function _text_fit_pixel_size(label, shape::Symbol, fontsize::Real, font, padding::Real)
     w, h = _text_pixel_size(label, fontsize, font)
     pad = Float32(padding)
