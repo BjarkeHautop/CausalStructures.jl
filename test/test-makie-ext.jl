@@ -659,6 +659,31 @@ end
     @test ext._resolve_edge(val, e_ax, :fallback) == :blue
 end
 
+@testitem "MakieExt: an open circle mark clears a square node's side and corner" tags =
+    [:unit, :plot] begin
+    using Makie
+
+    ext = Base.get_extension(CausalStructures, :MakieExt)
+    P = Makie.Point2f
+    r = 4.0f0
+
+    # Head-on into a circle node, the circle sits one radius past the tip.
+    circ = ext._NodeGeom(P(0, 0), :circle, 10.0f0, 10.0f0)
+    c = ext._circle_center(circ, P(10, 0), P(1, 0), r)
+    @test c ≈ P(10 + r, 0) atol = 1.0f-3
+
+    # A square, left at a slant through its bottom side and through a corner:
+    # one radius past the tip would cut into it, so the circle sits further
+    # out, just clear.
+    sq = ext._NodeGeom(P(0, 0), :square, 10.0f0, 10.0f0)
+    for dir in (ext._unit(P(0.4, -1)), ext._unit(P(1, -0.8)))
+        tip = dir * ext._boundary_distance(sq, dir)
+        @test ext._shape_distance(sq, tip + r * dir) < r
+        center = ext._circle_center(sq, tip, dir, r)
+        @test ext._shape_distance(sq, center) ≈ r atol = 1.0f-3
+    end
+end
+
 @testitem "MakieExt: a vector or set key styles a group of nodes or edges" tags =
     [:unit, :plot] begin
     using Makie
