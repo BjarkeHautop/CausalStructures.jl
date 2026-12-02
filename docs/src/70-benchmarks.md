@@ -1,39 +1,48 @@
 # [Benchmarks](@id benchmarks)
 
-## How graphs are stored
-
-Every graph in CausalStructures precomputes and stores each node's parents, children,
-spouses, and neighbors directly, so [`parents`](@ref), [`children`](@ref),
-[`spouses`](@ref), and [`neighbors`](@ref) are effectively ``O(1)`` lookups rather than
-scans over the whole edge set. Many higher-level algorithms, including
-[`d_separated`](@ref)/[`m_separated`](@ref), [`minimal_separator`](@ref), and
-adjustment-set search, are built on these primitive operations, so their performance
-depends directly on the efficiency of these basic queries.
-
-This is the same idea [Graphs.jl](https://juliagraphs.org/Graphs.jl/stable/) uses for directed graphs. A `SimpleDiGraph` stores
-both the children and the parents of each node, so both can be looked up directly. CausalStructures extends it to every graph class by giving each node one
-*bucket* per kind of neighbor the class allows. A DAG has two buckets (parents and
-children), an ADMG three (parents, spouses, children), and a PAG nine, one for each
-pair of edge marks such as `o->` or `<-o`. A query for "the spouses of `X`" then reads
-one bucket instead of filtering all of `X`'s edges by type.
-
-The buckets are stored in a packed compressed sparse row (CSR) format, i.e. a single
-vector holding the neighbors of every node, with offsets marking where each node's
-buckets start. This uses less memory than storing a separate vector per node, and
-queries are equally fast. The downside is that the graph cannot be modified in place,
-so [`add_edges`](@ref), [`remove_edges`](@ref), [`add_nodes`](@ref), and
-[`remove_nodes`](@ref) construct a new graph[^backends]. When making several changes,
-pass them in one call, e.g. `add_edges(g, e1, e2, e3)`.
-
-[^backends]: Adjacency lists would allow cheap in-place edits at the cost of more
-    memory. Supporting several storage backends, so you can pick the one suited to
-    your workload, may be added in the future.
+This page shows how long some common operations take. Queries such as
+[`children`](@ref) or [`d_separated`](@ref) stay fast as graphs grow. Functions that
+search over many candidate sets or many graphs, such as [`all_adjustment_sets`](@ref) or
+[`enumerate_dags`](@ref), get slower quickly as the problem grows. For how graphs are
+stored, and why that makes queries fast, see
+[How graphs are stored](@ref how-graphs-are-stored).
 
 ```@example bench
 using CausalStructures
 using BenchmarkTools
 using StableRNGs
 ```
+
+## [Constructing graphs](@id constructing-graphs-benchmark)
+
+Every constructor validates the graph, and how long that takes depends a lot on the
+class. Here we build the same 100-node DAG and PAG three ways: from a string, from a
+node set and an edge vector, and from a node set and an edge vector with
+`validate = false`:
+
+```@example bench
+for (class, kwargs) in ((DAG, (; p = 0.05)), (PAG, (; p = 0.05, latents = 10)))
+    g = generate_graph(StableRNG(1), 100; class, kwargs...)
+    es = collect(edges(g))
+    ns = Set(nodes(g))
+    str = join([string.(nodes(g)); string.(es)], ", ")
+
+    println(class, " (", length(es), " edges)")
+    t = @benchmark $class($str) samples = 20 evals = 1
+    println(rpad("  string:", 22), median(t))
+    t = @benchmark $class($ns, $es) samples = 20 evals = 1
+    println(rpad("  nodes + edges:", 22), median(t))
+    t = @benchmark $class($ns, $es; validate = false) samples = 20 evals = 1
+    println(rpad("  validate = false:", 22), median(t))
+end
+```
+
+Checking that a DAG has no cycles is cheap. Checking a PAG is much more work: it builds
+a MAG from the PAG and checks that converting that MAG back gives the same PAG. This
+dominates the construction time.
+Without validation, both graphs are built in microseconds, and parsing the string would
+take far longer than building the graph. See
+[Why are graphs validated on construction?](@ref) for when to skip validation.
 
 ## Queries stay fast as graphs grow
 
@@ -92,8 +101,8 @@ end
 
 ## Expensive algorithms
 
-Here we will show the performance of some of the most expensive
-algorithms.
+Here we show the runtime of some of the most expensive algorithms, and how it grows with
+the size of the problem.
 
 ### Exact uniform DAG sampling
 

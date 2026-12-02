@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot`: arrowheads and open-circle (`o`) endpoints no longer grow with long node labels.
 - `plot`: text-fit nodes now fit their labels exactly, rather than to within a few percent: their size no longer depends on an estimate of the final `Axis` limits.
 
+### Documentation
+
+- The documentation has been substantially rewritten to be easier to follow, especially for readers new to causal inference.
+
 ## [1.4.0] - 2026-11-27
 
 ### New features
