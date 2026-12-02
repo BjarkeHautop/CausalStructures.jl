@@ -52,16 +52,18 @@ DocMeta.setdocmeta!(
 
 # Add titles of sections and overrides page titles
 const titles = Dict(
+    "03-why-causal-graphs.md" => "Why Causal Graphs?",
     "05-quick-guide.md" => "Getting Started",
     "15-equivalence-classes.md" => "Equivalence Classes",
     "20-causal-identification.md" => "Causal Identification",
     "25-pag-causal-effects.md" => "PAG Causal Effects",
     "40-plotting.md" => "Plotting",
     "70-benchmarks.md" => "Benchmarks",
+    "75-design.md" => "Design",
     "80-preferences.md" => "Preferences",
     "85-changelog.md" => "Changelog",
     "90-bibliography.md" => "Bibliography",
-    "91-developer.md" => "Developer Docs",
+    "91-developer.md" => "Contributing",
     "95-reference" => "Reference",
 )
 
@@ -116,9 +118,44 @@ function recursively_list_pages(folder; path_prefix = "")
     return pages_list
 end
 
+# Sidebar sections for top-level pages. Files stay in `src/` (so URLs don't change);
+# each section appears where its first page would have been. Pages not listed here
+# stay at the top level.
+const sections = Dict(
+    "03-why-causal-graphs.md" => "Tutorials",
+    "05-quick-guide.md" => "Tutorials",
+    "15-equivalence-classes.md" => "Guides",
+    "20-causal-identification.md" => "Guides",
+    "25-pag-causal-effects.md" => "Guides",
+    "40-plotting.md" => "Guides",
+    "80-preferences.md" => "Guides",
+    "70-benchmarks.md" => "Explanations",
+    "75-design.md" => "Explanations",
+)
+
+_page_path(entry::Pair) = entry.second isa AbstractString ? entry.second : nothing
+_page_path(entry::AbstractString) = entry
+
+function group_into_sections(pages_list)
+    grouped = Any[]
+    section_pages = Dict{String,Vector{Any}}()
+    for entry in pages_list
+        section = get(sections, something(_page_path(entry), ""), nothing)
+        if section === nothing
+            push!(grouped, entry)
+        elseif haskey(section_pages, section)
+            push!(section_pages[section], entry)
+        else
+            section_pages[section] = Any[entry]
+            push!(grouped, section => section_pages[section])
+        end
+    end
+    return grouped
+end
+
 function list_pages()
     root_dir = joinpath(@__DIR__, "src")
-    pages_list = recursively_list_pages(root_dir)
+    pages_list = group_into_sections(recursively_list_pages(root_dir))
 
     return ["index.md"; pages_list]
 end
@@ -135,6 +172,7 @@ makedocs(;
         example_size_threshold = nothing,
         size_threshold_ignore = [
             "index.md",
+            "03-why-causal-graphs.md",
             "05-quick-guide.md",
             "15-equivalence-classes.md",
             "20-causal-identification.md",

@@ -10,9 +10,11 @@ using Sugiyama
 
 ## Adjustment strategies
 
-The [`adjustment_set`](@ref) function supports three different strategies for
-finding adjustment sets. Let's build a DAG with multiple confounders and
-mediators -- Figure 6.5 of [peters2017elements](@citet):
+A graph usually has many valid adjustment sets, so which one should you use? They all
+remove confounding bias, but they can differ a lot in how *precise* the resulting
+estimate is. [`adjustment_set`](@ref) supports three strategies for picking one.
+Let's compare them on Figure 6.5 of [peters2017elements](@citet), a DAG with
+several confounders and mediators:
 
 ```@example id
 dag = DAG(
@@ -20,37 +22,53 @@ dag = DAG(
 plot(dag)
 ```
 
-**Parents strategy**: Adjusts for all parents of `X`. Simple but often includes
-unnecessary variables:
+The `:parents` strategy adjusts for all parents of `X`. In a DAG this is valid whenever `Y` isn't itself a parent of `X`,
+and you only need to know the parents of `X`, not the whole graph:
 
 ```@example id
 adjustment_set(dag, :X, :Y; type = :parents)
 ```
 
-**Backdoor strategy**: Applies Pearl's backdoor criterion to find valid adjustment
-sets that block all confounding paths:
+The `:backdoor` strategy uses Pearl's backdoor criterion to find a set that blocks
+every confounding path:
 
 ```@example id
 adjustment_set(dag, :X, :Y; type = :backdoor)
 ```
 
-**Optimal strategy** (default): Computes the O-set, which minimizes the
-asymptotic variance of the causal effect estimator:
+The `:optimal` strategy, which is the default, returns the O-set: the valid set that
+gives the smallest asymptotic variance of the effect estimate
+[henckel2022graphical](@cite):
 
 ```@example id
 adjustment_set(dag, :X, :Y; type = :optimal)
 ```
 
+All three answers are valid, but they differ in precision. `C` only affects `Y` through
+`X`, so adjusting for it removes useful variation in `X` without removing any bias, which
+makes the estimate *less* precise. `A` blocks the backdoor path `X <-- A --> K --> Y`
+at the `X` end, while `K` blocks it at the `Y` end. Being closer to `Y`, `K` also
+explains some of the noise in `Y`, which makes the estimate *more* precise. Unless you
+have a reason to prefer another set (for example, `K` wasn't measured), use the default.
+
 ## Minimal separator
 
-Sometimes we need the smallest set of variables that d-separates two nodes.
-The [`minimal_separator`](@ref) function finds one:
+A DAG implies conditional independences that you can test in your data, which is one
+way to check whether the graph is plausible. To test that two variables are
+independent, you first need a set to condition on that d-separates them. Measuring
+variables costs money, so you'd usually like the smallest such set.
+[`minimal_separator`](@ref) finds one:
 
 ```@example id
 minimal_separator(dag, :X, :Y)
 ```
 
-The `restrict` keyword limits the search to a specific pool of variables.
+`A` blocks the backdoor path, and `D` blocks the causal path `X --> D --> Y`. (This is
+a separator, not an adjustment set, so blocking the causal path is exactly what we want
+here.)
+
+If only some variables are available in your dataset, the `restrict` keyword limits the
+search to those:
 
 ```@example id
 minimal_separator(dag, :X, :Y; restrict = [:D, :K])
@@ -64,9 +82,13 @@ minimal_separator(dag, :X, :Y; include = :K)
 
 ## Frontdoor adjustment
 
-When confounders are unobserved, the backdoor criterion doesn't apply. Consider
-a graph where an unobserved confounder `U` affects both the treatment `X` and
-outcome `Y`:
+So far we could always measure the confounders. Often we can't. The classic example
+asks whether smoking (`X`) causes cancer (`Y`). A skeptic might argue that some unknown
+genetic factor (`U`) causes both the urge to smoke and cancer. We can't measure `U`, so
+we can't adjust for it, and the backdoor criterion doesn't apply.
+
+Suppose, though, that smoking only causes cancer through the tar (`M`) it deposits in
+the lungs, and that the genetic factor doesn't affect tar directly:
 
 ```@example id
 dag2 = DAG("U --> X + Y, X --> M --> Y")
@@ -88,9 +110,15 @@ unconfounded; this is exactly the *frontdoor criterion*:
 is_valid_frontdoor(dag2, :X, :Y, :M)
 ```
 
+[`frontdoor_set`](@ref) finds such a set for us:
+
 ```@example id
 frontdoor_set(dag2, :X, :Y)
 ```
+
+The idea is to estimate the effect in two unconfounded steps, smoking --> tar and
+tar --> cancer, and chain them together. We'll see the resulting formula in
+[General identification](@ref general-identification) below.
 
 ## Instrumental variables
 
@@ -98,7 +126,11 @@ When hidden confounders block backdoor adjustment and no suitable mediator exist
 for the frontdoor criterion, an *instrumental variable* (IV) can still identify the causal effect. An instrument `Z` must satisfy two conditions: it must be associated with the treatment `X` (relevance), and it can only affect the
 outcome `Y` through `X` (exclusion restriction).
 
-Consider a graph where `U` is an unobserved confounder and `Z` is an available instrument, but there is no mediator on the path from `X` to `Y`:
+A common example is a randomized encouragement: to study whether exercise (`X`)
+improves health (`Y`), we randomly send half of the participants a reminder (`Z`) to
+exercise. Unmeasured lifestyle factors (`U`) still confound exercise and health, but the
+reminder was assigned at random and can only affect health by changing how much people
+exercise:
 
 ```@example id
 dag3 = DAG("U --> X + Y, Z --> X --> Y")
@@ -151,7 +183,7 @@ work on ADMGs, e.g.:
 is_valid_iv(admg, :X, :Y, :Z)
 ```
 
-## General identification
+## [General identification](@id general-identification)
 
 The methods discussed above are each sufficient, not necessary. CausalStructures
 also implements the ID algorithm of [shpitser2008complete](@citet) and returns the
