@@ -109,6 +109,59 @@ end
     @test_throws ArgumentError id(cg, :X, Symbol[])
 end
 
+@testitem "id: pruning recovers the front-door formula" tags = [:unit, :id] begin
+    cg = ADMG("W --> X, X --> M, M --> Y, X <-> Y")
+    @test string(id(cg, :X, :Y)) == "Σ_{M} P(M | W, X) (Σ_{X'} P(X' | W) P(Y | M, W, X'))"
+    @test string(id(cg, :X, :Y; prune = true)) ==
+          "Σ_{M} P(M | X) (Σ_{X'} P(X') P(Y | M, X'))"
+end
+
+@testitem "id: pruning drops nodes joined to Y only through X" tags = [:unit, :id] begin
+    # Figure 2 of Tikka & Karvanen (2018), Corollary 11.
+    cg = ADMG("W1 --> W2 + X, W2 --> X, W1 <-> W2 + X, X --> Z, Z --> Y, X <-> Y")
+    @test string(id(cg, :X, :Y; prune = true)) ==
+          "Σ_{Z} (Σ_{X'} P(X') P(Y | X', Z)) P(Z | X)"
+end
+
+@testitem "id: pruning drops nodes joined to the rest through one node" tags = [:unit, :id] begin
+    # Figures 5 and 6 of Tikka & Karvanen (2018), Corollary 13.
+    cg = ADMG("W1 --> W2 + Z, W2 --> Z, W1 <-> W2 + Z, X --> Z, Z --> Y, X <-> Y")
+    @test string(id(cg, :X, :Y; prune = true)) ==
+          "Σ_{Z} (Σ_{X'} P(X') P(Y | X', Z)) P(Z | X)"
+
+    cg = ADMG(
+        "W1 --> W2 + Z2, W1 <-> W2, W2 <-> Z2, Z2 --> Z1, Z1 --> X, X --> Y, Z2 <-> X + Y",
+    )
+    @test string(id(cg, :X, :Y; prune = true)) ==
+          "(Σ_{Z2} P(Z2) P(X | Z1, Z2) P(Y | X, Z1, Z2)) / (Σ_{Z2} P(Z2) P(X | Z1, Z2))"
+end
+
+@testitem "id: pruning makes a node latent for a single treatment" tags = [:unit, :id] begin
+    # Figure 7 of Tikka & Karvanen (2018), Corollary 16: Z3 is made latent.
+    cg = ADMG("Z2 --> X + Z1 + Z3 + Y, X --> Z1, Z1 --> Y, Z3 --> Y, X <-> Z2 + Z3 + Y")
+    @test string(id(cg, :X, :Y; prune = true)) ==
+          "Σ_{Z1, Z2} (Σ_{X'} P(X' | Z2) P(Y | X', Z1, Z2)) P(Z1 | X, Z2) P(Z2)"
+end
+
+@testitem "id: pruning applies within the recursion" tags = [:unit, :id] begin
+    # Figure 10 of Tikka & Karvanen (2018): Z3 is dropped from the subproblem
+    # over {Z2, Z3, X, Y}, which removes the outer sum over Z3.
+    cg = ADMG("Z2 --> Z1, Z1 --> X, Z3 --> Z1 + Y, X --> Y, Z2 <-> X + Y, Z3 <-> Y")
+    @test string(id(cg, :X, :Y; prune = true)) ==
+          "(Σ_{Z2, Z3} P(Z2) P(Z3 | Z2) P(X | Z1, Z2, Z3) P(Y | X, Z1, Z2, Z3)) / " *
+          "(Σ_{Z2, Z3} P(Z2) P(Z3 | Z2) P(X | Z1, Z2, Z3))"
+end
+
+@testitem "id: pruning never drops an outcome" tags = [:unit, :id] begin
+    cg = DAG("X --> Y1, Z --> Y2")
+    @test string(id(cg, :X, [:Y1, :Y2]; prune = true)) == "P(Y1 | X) P(Y2)"
+end
+
+@testitem "id: pruning keeps unidentifiable effects unidentifiable" tags = [:unit, :id] begin
+    @test id(ADMG("X --> Y, X <-> Y, W --> X"), :X, :Y; prune = true) === nothing
+    @test id(ADMG("X --> Y, X <-> Y"), :X, :Y; prune = true) === nothing
+end
+
 @testitem "idc: rule 2 moves the conditioning variable into the intervention" tags =
     [:unit, :id] begin
     cg = DAG("Z --> X + Y, X --> Y")
@@ -139,4 +192,11 @@ end
     @test_throws ArgumentError idc(cg, :X, :Y; given = :X)
     @test_throws ArgumentError idc(cg, :X, :Y; given = :Y)
     @test_throws ArgumentError idc(cg, :X, :Y; given = :Q)
+end
+
+@testitem "idc: pruning is applied to the underlying id calls" tags = [:unit, :id] begin
+    cg = ADMG("W --> X, X --> M, M --> Y, X <-> Y, Y --> C")
+    @test string(idc(cg, :X, :Y; given = :C, prune = true)) ==
+          "(P(C | Y) (Σ_{M} P(M | X) (Σ_{X'} P(X') P(Y | M, X')))) / " *
+          "(Σ_{Y'} P(C | Y') (Σ_{M} P(M | X) (Σ_{X'} P(X') P(Y' | M, X'))))"
 end

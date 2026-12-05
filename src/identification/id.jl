@@ -72,8 +72,92 @@ function _factorize(P::Estimand, vs, order, s)
     return product(factors)
 end
 
+# Co(vs) in Tikka & Karvanen (2018): `vs` together with every node joined to it
+# by a path of edges of any kind.
+function _connected_to(cg::ADMG, vs)
+    acc = Set{Symbol}(vs)
+    stack = collect(Symbol, vs)
+    while !isempty(stack)
+        v = pop!(stack)
+        for w in neighbors(cg, v)
+            w in acc && continue
+            push!(acc, w)
+            push!(stack, w)
+        end
+    end
+    return acc
+end
+
+# Whether the latent projection of `cg` onto `keep` is just the induced subgraph.
+function _projection_is_subgraph(cg::ADMG, keep)
+    edge_set(g) = Set(
+        is_bidirected(e) ? (minmax(e.src, e.dst)..., true) : (e.src, e.dst, false) for
+        e in edges(g)
+    )
+    lost = setdiff(nodes(cg), keep)
+    return edge_set(latent_project(cg, lost)) == edge_set(subgraph(cg, keep))
+end
+
+# The district of `v` in `cg` contains no child of `v`. By Tian & Pearl (2002)
+# this makes P(y | do(v)) identifiable.
+function _no_child_in_district(cg::ADMG, v::Symbol)
+    ds = districts(cg)
+    return isdisjoint(children(cg, v), ds[findfirst(c -> v in c, ds)])
+end
+
+# Lines 3-5 of the PID algorithm of Tikka & Karvanen (2018), which remove nodes
+# that the effect does not need. `cg` must already equal G[An(Y)]. Returns the
+# reduced (x, P, cg), or `nothing` when no step applies.
+function _prune(y::Vector{Symbol}, x::Vector{Symbol}, P::Estimand, cg::ADMG)
+    vs = nodes(cg)
+
+    # Line 3 (Corollary 11): nodes joined to Y only through X can be dropped
+    # when doing so leaves no trace in the projection.
+    z = setdiff(vs, _connected_to(_remove_incoming(cg, x), y))
+    if !isempty(z) && _projection_is_subgraph(cg, setdiff(vs, z))
+        return setdiff(x, z), marginal(z, P), subgraph(cg, setdiff(vs, z))
+    end
+
+    # Line 4 (Corollary 13): ancestors of W that reach the rest of the graph
+    # only through W can be dropped. Y is kept explicitly, since Theorem 12
+    # requires the dropped set to avoid it.
+    cg_x = _remove_incoming(cg, x)
+    de_x = Set{Symbol}()
+    for v in x
+        union!(de_x, descendants(cg, v; open = false))
+    end
+    t = Set{Symbol}()
+    for w in setdiff(vs, x)
+        r = setdiff(_ancestors_of(cg_x, [w]), de_x)
+        anchors = union(setdiff(vs, r), intersect(r, y))
+        union!(t, setdiff(r, _connected_to(_remove_incoming(cg, [w]), anchors)))
+    end
+    if !isempty(t)
+        keep = setdiff(vs, t)
+        return x, marginal(collect(t), P), subgraph(cg, keep)
+    end
+
+    # Line 5 (Corollary 16): with a single treatment and no child of it in its
+    # district, any node whose projection keeps it that way can be made latent.
+    # Candidates are tried in reverse topological order.
+    length(x) == 1 || return nothing
+    _no_child_in_district(cg, x[1]) || return nothing
+    lost = Symbol[]
+    current = cg
+    for w in reverse(_topological_order(cg))
+        (w in y || w in x) && continue
+        projected = latent_project(current, w)
+        _no_child_in_district(projected, x[1]) || continue
+        push!(lost, w)
+        current = projected
+    end
+    isempty(lost) && return nothing
+    return x, marginal(lost, P), current
+end
+
 # The ID recursion. Line numbers refer to Figure 4 of Shpitser & Pearl (2008).
-function _id(y::Vector{Symbol}, x::Vector{Symbol}, P::Estimand, cg::ADMG)
+# With `prune`, the extra steps of Tikka & Karvanen (2018) run after line 2.
+function _id(y::Vector{Symbol}, x::Vector{Symbol}, P::Estimand, cg::ADMG, prune::Bool)
     vs = nodes(cg)
 
     # Line 1: nothing left to intervene on, so marginalize.
@@ -87,14 +171,20 @@ function _id(y::Vector{Symbol}, x::Vector{Symbol}, P::Estimand, cg::ADMG)
             intersect(x, an_y),
             marginal(setdiff(vs, an_y), P),
             subgraph(cg, an_y),
+            prune,
         )
+    end
+
+    if prune
+        pruned = _prune(y, x, P, cg)
+        pruned === nothing || return _id(y, pruned..., prune)
     end
 
     # Line 3: intervening on W as well changes nothing, and may expose more
     # structure. W is the set of nodes that are not ancestors of Y once the
     # edges into X are cut.
     w = setdiff(setdiff(vs, x), _ancestors_of(_remove_incoming(cg, x), y))
-    !isempty(w) && return _id(y, union(x, w), P, cg)
+    !isempty(w) && return _id(y, union(x, w), P, cg, prune)
 
     # Lines 4-7 turn on the district structure of G \ X.
     components = districts(subgraph(cg, setdiff(vs, x)))
@@ -103,7 +193,7 @@ function _id(y::Vector{Symbol}, x::Vector{Symbol}, P::Estimand, cg::ADMG)
     if length(components) > 1
         factors = Estimand[]
         for s in components
-            factor = _id(s, setdiff(vs, s), P, cg)
+            factor = _id(s, setdiff(vs, s), P, cg, prune)
             factor === nothing && return nothing
             push!(factors, factor)
         end
@@ -133,6 +223,7 @@ function _id(y::Vector{Symbol}, x::Vector{Symbol}, P::Estimand, cg::ADMG)
         intersect(x, s_prime),
         _factorize(P, vs, order, s_prime),
         subgraph(cg, s_prime),
+        prune,
     )
 end
 
@@ -161,7 +252,7 @@ function _check_effect_args(
 end
 
 """
-    id(cg::Union{DAG,ADMG}, x, y) -> Union{Estimand,Nothing}
+    id(cg::Union{DAG,ADMG}, x, y; prune = false) -> Union{Estimand,Nothing}
 
 Identify the interventional distribution `P(y | do(x))`, following the ID
 algorithm of [shpitser2008complete](@citet).
@@ -176,12 +267,17 @@ Bidirected edges represent latent confounders. To identify an effect in a
     The returned formula may mention variables outside `x` and `y`. Line 3 of
     the algorithm enlarges the intervention set by a set `W` whenever
     intervening on `W` provably changes nothing, and the resulting expression
-    is then a function of those values too.
+    is then a function of those values too. `prune = true` often removes these.
 
 # Arguments
 - `cg::Union{DAG,ADMG}`: the graph to identify the effect in.
 - `x`: the treatment node(s).
 - `y`: the outcome node(s).
+
+# Keywords
+- `prune::Bool = false`: whether to first remove nodes the effect does not
+  need, following [tikka2018enhancing](@citet). This often gives a shorter
+  formula.
 
 # Returns
 An [`Estimand`](@ref), or `nothing` if the effect is not identifiable.
@@ -220,24 +316,37 @@ julia> id(bow, :X, :Y) === nothing
 true
 ```
 
+Pruning removes the extra cause `W` of `X` from the formula:
+
+```jldoctest
+julia> admg = ADMG("W --> X, X --> M, M --> Y, X <-> Y");
+
+julia> id(admg, :X, :Y)
+Σ_{M} P(M | W, X) (Σ_{X'} P(X' | W) P(Y | M, W, X'))
+
+julia> id(admg, :X, :Y; prune = true)
+Σ_{M} P(M | X) (Σ_{X'} P(X') P(Y | M, X'))
+```
+
 # References
 
 - [shpitser2008complete](@citet)
 - [tian2002general](@citet)
+- [tikka2018enhancing](@citet)
 """
-function id(cg::ADMG, x, y)
+function id(cg::ADMG, x, y; prune::Bool = false)
     xs = _as_symbols(x)
     ys = _as_symbols(y)
     _check_effect_args(cg, xs, ys, Symbol[])
 
-    result = _id(sort(unique(ys)), sort(unique(xs)), prob(nodes(cg)), cg)
+    result = _id(sort(unique(ys)), sort(unique(xs)), prob(nodes(cg)), cg, prune)
     return result === nothing ? nothing : _freshen(result, Set{Symbol}(vcat(xs, ys)))
 end
 
-id(cg::DAG, x, y) = id(reclass(cg, ADMG), x, y)
+id(cg::DAG, x, y; prune::Bool = false) = id(reclass(cg, ADMG), x, y; prune)
 
 """
-    idc(cg::Union{DAG,ADMG}, x, y; given) -> Union{Estimand,Nothing}
+    idc(cg::Union{DAG,ADMG}, x, y; given, prune = false) -> Union{Estimand,Nothing}
 
 Identify the conditional interventional distribution `P(y | do(x), given)`,
 following the IDC algorithm of [shpitser2008complete](@citet). Each variable in
@@ -259,6 +368,7 @@ P(y | do(x), z) = ID(y ∪ z, x) / Σ_y ID(y ∪ z, x)
 
 # Keywords
 - `given`: the conditioning node(s).
+- `prune::Bool = false`: as for [`id`](@ref).
 
 # Returns
 An [`Estimand`](@ref), or `nothing` if the effect is not identifiable.
@@ -286,19 +396,26 @@ julia> idc(admg, :X, :Y; given = :M)
 
 - [shpitser2008complete](@citet)
 """
-function idc(cg::ADMG, x, y; given = Symbol[])
+function idc(cg::ADMG, x, y; given = Symbol[], prune::Bool = false)
     xs = sort(unique(_as_symbols(x)))
     ys = sort(unique(_as_symbols(y)))
     zs = sort(unique(_as_symbols(given)))
     _check_effect_args(cg, xs, ys, zs)
 
-    result = _idc(ys, xs, zs, cg)
+    result = _idc(ys, xs, zs, cg, prune)
     return result === nothing ? nothing : _freshen(result, Set{Symbol}(vcat(xs, ys, zs)))
 end
 
-idc(cg::DAG, x, y; given = Symbol[]) = idc(reclass(cg, ADMG), x, y; given)
+idc(cg::DAG, x, y; given = Symbol[], prune::Bool = false) =
+    idc(reclass(cg, ADMG), x, y; given, prune)
 
-function _idc(y::Vector{Symbol}, x::Vector{Symbol}, z::Vector{Symbol}, cg::ADMG)
+function _idc(
+    y::Vector{Symbol},
+    x::Vector{Symbol},
+    z::Vector{Symbol},
+    cg::ADMG,
+    prune::Bool,
+)
     # Rule 2 of do-calculus: if Y is m-separated from Z_i given the rest, in
     # the graph with edges into X and out of Z_i cut, then conditioning on Z_i
     # is the same as intervening on it. Moving it across shrinks the
@@ -308,15 +425,15 @@ function _idc(y::Vector{Symbol}, x::Vector{Symbol}, z::Vector{Symbol}, cg::ADMG)
         rest = setdiff(z, [z_i])
         mutilated = _remove_outgoing(cg_x, [z_i])
         if m_separated(mutilated, y, [z_i], vcat(x, rest))
-            return _idc(y, sort(union(x, [z_i])), rest, cg)
+            return _idc(y, sort(union(x, [z_i])), rest, cg, prune)
         end
     end
 
     # Once rule 2 has emptied the conditioning set, Σ_y ID(y, x) is identically
     # 1, so there is nothing left to normalize by.
-    isempty(z) && return _id(y, x, prob(nodes(cg)), cg)
+    isempty(z) && return _id(y, x, prob(nodes(cg)), cg, prune)
 
-    joint = _id(sort(union(y, z)), x, prob(nodes(cg)), cg)
+    joint = _id(sort(union(y, z)), x, prob(nodes(cg)), cg, prune)
     joint === nothing && return nothing
 
     return quotient(joint, marginal(y, joint))

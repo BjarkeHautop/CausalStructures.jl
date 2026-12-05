@@ -256,6 +256,26 @@ id(admg, :X, :Y) === nothing
 idc(admg2, :X, :Y; given = :M)
 ```
 
+### Simpler formulas
+
+The formula from `id` can mention variables that the effect does not need. Here
+the front-door graph has an extra cause `W` of `X`, and `W` ends up in the
+formula:
+
+```@example id
+admg4 = ADMG("W --> X, X --> M, M --> Y, X <-> Y")
+id(admg4, :X, :Y)
+```
+
+With `prune = true`, `id` first removes such variables using the pruning steps
+of [tikka2018enhancing](@citet). This gives back the front-door formula:
+
+```@example id
+id(admg4, :X, :Y; prune = true)
+```
+
+Both formulas give the same effect. `idc` takes the same keyword.
+
 ### Working with the result
 
 The result is an immutable [`Estimand`](@ref) expression tree, tagged by

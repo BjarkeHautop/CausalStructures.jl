@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New features
 
 - `plot`: a style `Dict` key can be a vector (or set) to style several nodes or edges at once, e.g. `node_color = Dict([:X, :Y] => :gold)` or `edge_color = Dict([(:A, :X), (:X, :Y)] => :red)`. A node's or edge's own key outranks a group containing it.
+- `id` and `idc`: new `prune` keyword applies the pruning steps of Tikka & Karvanen (2018), which remove variables the effect does not need and often give a shorter formula, e.g. the front-door formula when `X` has an extra cause.
 - `latent_project` accepts an `ADMG` as well as a `DAG`.
 
 ### Other changes
