@@ -57,6 +57,7 @@ const titles = Dict(
     "15-equivalence-classes.md" => "Equivalence Classes",
     "20-causal-identification.md" => "Causal Identification",
     "25-pag-causal-effects.md" => "PAG Causal Effects",
+    "30-clinical-trial.md" => "Case Study: A Clinical Trial",
     "40-plotting.md" => "Plotting",
     "70-benchmarks.md" => "Benchmarks",
     "75-design.md" => "Design",
@@ -124,6 +125,7 @@ end
 const sections = Dict(
     "03-why-causal-graphs.md" => "Tutorials",
     "05-quick-guide.md" => "Tutorials",
+    "30-clinical-trial.md" => "Tutorials",
     "15-equivalence-classes.md" => "Guides",
     "20-causal-identification.md" => "Guides",
     "25-pag-causal-effects.md" => "Guides",
@@ -177,6 +179,7 @@ makedocs(;
             "15-equivalence-classes.md",
             "20-causal-identification.md",
             "25-pag-causal-effects.md",
+            "30-clinical-trial.md",
             "40-plotting.md",
             "70-benchmarks.md",
             "95-reference/20-queries.md",

@@ -237,6 +237,9 @@ adjustment_set(dag6, [:A0, :A1], :Y) === nothing
 id(dag6, [:A0, :A1], :Y)
 ```
 
+For a larger example with censoring, see
+[Case Study: A Clinical Trial](@ref clinical-trial-case-study).
+
 `id` can also detect non-identifiability. Recall the instrument graph from before,
 with `U` projected out:
 
