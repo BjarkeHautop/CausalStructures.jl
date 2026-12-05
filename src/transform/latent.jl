@@ -9,7 +9,7 @@
 #   4. remove v
 # Returns an ADMG over the observed (non-latent) nodes.
 """
-    latent_project(cg::DAG, latents) -> ADMG
+    latent_project(cg::Union{DAG,ADMG}, latents) -> ADMG
 
 Project out latent (unobserved) variables from `cg` to produce an
 [`ADMG`](@ref) over the observed variables only.
@@ -20,9 +20,10 @@ Each latent node `v` is eliminated by node substitution: directed edges
 `p --> c` are added for every parent `p` and child `c` of `v`, and bidirected
 edges `s <-> c` are added for every sibling `s` (bidirected neighbor) and child
 `c` of `v`. All pairs of children of `v` also become bidirected-connected.
+When `cg` is an [`ADMG`](@ref), its bidirected edges are the initial siblings.
 
 # Arguments
-- `cg::DAG`: the graph to project.
+- `cg::Union{DAG,ADMG}`: the graph to project.
 - `latents::Union{Symbol,AbstractVector{Symbol}}`: the latent node(s) to project out.
 
 # Returns
@@ -40,7 +41,7 @@ ADMG with 2 nodes and 2 edges:
     X --> Y, X <-> Y
 ```
 """
-function latent_project(cg::DAG, latents::Union{Symbol,AbstractVector{Symbol}})
+function latent_project(cg::Union{DAG,ADMG}, latents::Union{Symbol,AbstractVector{Symbol}})
     B = cg.backend
     n = length(B.nodes)
 
@@ -51,8 +52,13 @@ function latent_project(cg::DAG, latents::Union{Symbol,AbstractVector{Symbol}})
     for edge in cg.edges
         s = B.index[edge.src]
         d = B.index[edge.dst]
-        push!(ch[s], d)
-        push!(pa[d], s)
+        if is_bidirected(edge)
+            push!(bi[s], d)
+            push!(bi[d], s)
+        else
+            push!(ch[s], d)
+            push!(pa[d], s)
+        end
     end
 
     remove = falses(n)

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New features
 
 - `plot`: a style `Dict` key can be a vector (or set) to style several nodes or edges at once, e.g. `node_color = Dict([:X, :Y] => :gold)` or `edge_color = Dict([(:A, :X), (:X, :Y)] => :red)`. A node's or edge's own key outranks a group containing it.
+- `latent_project` accepts an `ADMG` as well as a `DAG`.
 
 ### Other changes
 

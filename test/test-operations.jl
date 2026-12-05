@@ -237,6 +237,14 @@ end
     @test has_edge(admg, :X, :Y)
 end
 
+@testitem "latent_project on an ADMG" tags = [:unit, :operations] begin
+    # B's parent and siblings become joined to its child C.
+    admg = latent_project(ADMG("A --> B, B --> C, A <-> D, B <-> E, D <-> B"), :B)
+    @test admg == ADMG("A --> C, A <-> D, C <-> E + D")
+    # A bidirected path through a latent is a collider and adds nothing.
+    @test latent_project(ADMG("A <-> B, B <-> C"), :B) == ADMG(Set([:A, :C]), CausalEdge[])
+end
+
 @testitem "latent_project with no latents" tags = [:unit, :operations] begin
     dag = DAG(directed(:X, :Y), directed(:Y, :Z))
     admg = latent_project(dag, Symbol[])
