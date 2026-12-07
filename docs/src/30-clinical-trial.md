@@ -27,18 +27,14 @@ We'll use these variables, where `t` is the visit (1 or 2):
 - `Z` is the assigned arm.
 - `L_t` is the patient's measured state, for example a lab value.
 - `A_t` is whether the patient took the drug.
-- `C_t` is whether the patient has left the study (censoring).
+- `C_t` is whether the patient has left the study (censoring). After that, their later
+  values aren't recorded.
 - `Y` is the outcome at the end of the trial.
 - `U` is the patient's underlying health, which we can't measure.
 
 `U` affects the lab values and the outcome. Doctors and patients can't see `U`, so their
-decisions to continue the drug or leave the study depend only on the lab values and
-earlier treatment.
-
-We only record `L2` and `Y` for patients who are still in the study. So in the graph,
-`C1` affects `L2` and `C2` affects `Y`. These edges mean that leaving the study stops us
-from recording a value. They don't mean that leaving changes the patient's health. Here
-is the graph[^1]:
+decisions to continue the drug or leave the study depend only on the assigned arm, the
+lab values, and earlier treatment. Here is the graph[^1]:
 
 ```@example trial
 g = DAG("""
@@ -129,9 +125,8 @@ a joint intervention on `Z`, `C1`, and `C2`, and now no adjustment set works:
 adjustment_set(lat, [:Z, :C1, :C2], :Y) === nothing
 ```
 
-The problem is that the patients who leave are not a random subset. Sicker patients
-have worse lab values, which makes them more likely to leave. They are also more likely
-to have a bad outcome. The red edges show this path:
+As noted above, sicker patients are more likely to leave *and* to have a bad outcome.
+The red edges show this path:
 
 ```@example trial
 bias = [(:L1, :C1), (:U, :L1), (:U, :Y)]
@@ -151,7 +146,7 @@ out variables the formula doesn't need:
 id(lat, [:Z, :C1, :C2], :Y; prune = true)
 ```
 
-The formula conditions on `C1` and `C2`. We evaluate it at "stayed in the study", so
+The formula conditions on `C1` and `C2`. Setting them to "still in the study" means
 every term only involves patients we actually observe. The sums over the lab values and
 treatments correct for which patients stayed.
 
@@ -167,7 +162,8 @@ Adjusting for it opens the path `A1 --> L2 <-- U --> Y`, which biases the effect
 first treatment. No adjustment set works:
 
 ```@example trial
-adjustment_set(lat, [:A1, :A2], :Y) === nothing
+x = [:A1, :A2, :C1, :C2]
+adjustment_set(lat, x, :Y) === nothing
 ```
 
 This is the same situation as the time-varying treatment in
@@ -175,7 +171,6 @@ This is the same situation as the time-varying treatment in
 effect:
 
 ```@example trial
-x = [:A1, :A2, :C1, :C2]
 id(lat, x, :Y; prune = true)
 ```
 
@@ -210,5 +205,5 @@ id(lat2, [:Z, :C1, :C2], :Y) === nothing
 ```
 
 So the lab values are needed for identification, not just for precision. Without them,
-no amount of data on the other variables tells us what would have happened if everyone
-had taken the drug.
+no amount of data on the other variables tells us either effect: neither what assigning
+the drug does, nor what taking it does.
