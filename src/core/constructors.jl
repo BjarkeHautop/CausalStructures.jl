@@ -13,6 +13,10 @@ for T in (:DAG, :UG, :PDAG, :CPDAG, :MPDAG, :ADMG, :AG, :MAG, :UNKNOWN, :PAG)
         nodes, edges = _cgraph_collect(collect(items))
         return build_graph($T, nodes, edges)
     end
+    # Without this, a single isolated node followed by an edge vector would be
+    # taken for the `T(nodes, edges)` constructor's node collection.
+    @eval $T(item::Union{GraphNode,Symbol}, edges::Vector{CausalEdge}) =
+        build_graph($T, _cgraph_collect(Any[item, edges])...)
 end
 
 function _cgraph_collect(items::AbstractVector)
@@ -28,6 +32,9 @@ function _cgraph_collect(items::AbstractVector)
 
         elseif item isa GraphNode
             push!(nodes, item.name)
+
+        elseif item isa Symbol
+            push!(nodes, item)
 
         elseif item isa AbstractVector{<:CausalEdge}
             for e in item

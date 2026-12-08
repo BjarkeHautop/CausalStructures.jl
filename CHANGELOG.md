@@ -10,9 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New features
 
 - `iv_set`: new `include` keyword forces nodes into the instrument, matching `all_iv_sets`. (#27)
+- Graph constructors accept a bare `Symbol` as an isolated node, e.g. `DAG(directed(:A, :B), :C)`; `node(:C)` still works. (#29)
 
 ### Bug fixes
 
+- `DAG(node(:A), [directed(:B, :C)])` (one isolated node followed by an edge vector) threw a `MethodError`, as did the same call for every graph class. (#29)
 - `aid` with `type = :ancestor` no longer puts the treatment in its own adjustment set when the `"open"` preference is set to `false`. (#26)
 
 ## [1.5.0] - 2026-12-07
