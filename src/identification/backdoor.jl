@@ -673,23 +673,26 @@ function adjustment_set(
 end
 
 """
-    backdoor_set(cg::DAG, x::Symbol, y::Symbol; include = Symbol[], restrict = nothing)
+    backdoor_set(cg::DAG, x, y; include = Symbol[], restrict = nothing)
         -> Union{Vector{Symbol},Nothing}
 
 Return a generalized back-door set relative to `(x, y)` and `cg` using the
 Generalized Backdoor Criterion (GBC; [maathuiscolombo2015gbc](@citet),
 Corollary 4.1), or `nothing` if none exists.
 
-For a DAG this reduces to Pearl's original result ([pearl2009causality](@citet)):
-a generalized back-door set exists if and only if `y` is not a parent of `x`,
-and when it exists, `parents(cg, x)` is such a set (not necessarily minimal).
-With `include` or `restrict`, an inclusion-minimal back-door set `Z` with
-`include ⊆ Z ⊆ restrict` is returned instead.
+`x` and `y` may each be a single `Symbol` or an `AbstractVector{Symbol}`.
+
+For a single treatment `x` this reduces to Pearl's original result
+([pearl2009causality](@citet)): a generalized back-door set exists if and only
+if no node of `y` is a parent of `x`, and when it exists, `parents(cg, x)` is
+such a set (not necessarily minimal). For several treatments, or with `include`
+or `restrict`, an inclusion-minimal set `Z` satisfying
+[`is_valid_backdoor`](@ref) with `include ⊆ Z ⊆ restrict` is returned instead.
 
 # Arguments
 - `cg::DAG`: the graph to search.
-- `x::Symbol`: the treatment node.
-- `y::Symbol`: the outcome node.
+- `x::Union{Symbol,AbstractVector{Symbol}}`: the treatment node(s).
+- `y::Union{Symbol,AbstractVector{Symbol}}`: the outcome node(s).
 
 # Keywords
 - `include::Union{Symbol,AbstractVector{Symbol}} = Symbol[]`: nodes forced into the set.
@@ -710,6 +713,13 @@ julia> backdoor_set(dag, :X, :Y)
 
 julia> backdoor_set(dag, :Y, :A) === nothing  # A is a parent of Y
 true
+
+julia> dag2 = DAG("L1 --> X1 + Y, L2 --> X2 + Y, X1 --> Y, X2 --> Y");
+
+julia> backdoor_set(dag2, [:X1, :X2], :Y)
+2-element Vector{Symbol}:
+ :L1
+ :L2
 ```
 
 # References
@@ -719,30 +729,33 @@ true
 """
 function backdoor_set(
     cg::DAG,
-    x::Symbol,
-    y::Symbol;
+    x::Union{Symbol,AbstractVector{Symbol}},
+    y::Union{Symbol,AbstractVector{Symbol}};
     include::Union{Symbol,AbstractVector{Symbol}} = Symbol[],
     restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing,
 )
-    (isempty(_as_symbol_vec(include)) && restrict === nothing) ||
-        return _minimal_backdoor_set(cg, x, y, include, restrict)
     B = cg.backend
-    (xi,), (yi,) = _effect_indices(cg, x, y)
-    yi in _parents_slice(B, xi) && return nothing
-    return sort(B.nodes[_parents_slice(B, xi)])
+    xs, ys = _effect_indices(cg, x, y)
+    (length(xs) == 1 && isempty(_as_symbol_vec(include)) && restrict === nothing) ||
+        return _minimal_backdoor_set(cg, x, y, include, restrict)
+    pa = _parents_slice(B, only(xs))
+    any(yi -> yi in pa, ys) && return nothing
+    return sort(B.nodes[pa])
 end
 
 """
-    backdoor_set(cg::ADMG, x::Symbol, y::Symbol; include = Symbol[], restrict = nothing)
+    backdoor_set(cg::ADMG, x, y; include = Symbol[], restrict = nothing)
         -> Union{Vector{Symbol},Nothing}
 
-Return a generalized back-door set relative to `(x, y)` and `cg`,
-or `nothing` if none exists.
+Return an inclusion-minimal generalized back-door set relative to `(x, y)` and
+`cg` (one satisfying [`is_valid_backdoor`](@ref)), or `nothing` if none exists.
+
+`x` and `y` may each be a single `Symbol` or an `AbstractVector{Symbol}`.
 
 # Arguments
 - `cg::ADMG`: the graph to search.
-- `x::Symbol`: the treatment node.
-- `y::Symbol`: the outcome node.
+- `x::Union{Symbol,AbstractVector{Symbol}}`: the treatment node(s).
+- `y::Union{Symbol,AbstractVector{Symbol}}`: the outcome node(s).
 
 # Keywords
 - `include::Union{Symbol,AbstractVector{Symbol}} = Symbol[]`: nodes forced into the set.
@@ -779,8 +792,8 @@ true
 """
 function backdoor_set(
     cg::ADMG,
-    x::Symbol,
-    y::Symbol;
+    x::Union{Symbol,AbstractVector{Symbol}},
+    y::Union{Symbol,AbstractVector{Symbol}};
     include::Union{Symbol,AbstractVector{Symbol}} = Symbol[],
     restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing,
 )
@@ -789,21 +802,22 @@ end
 
 # A minimal separator of x and y among the non-descendants of x, in the graph
 # with every directed edge out of x removed.
-function _minimal_backdoor_set(cg::Union{DAG,ADMG}, x::Symbol, y::Symbol, include, restrict)
+function _minimal_backdoor_set(cg::Union{DAG,ADMG}, x, y, include, restrict)
     B = cg.backend
     n = length(B.nodes)
-    (xi,), (yi,) = _effect_indices(cg, x, y)
+    xs, ys = _effect_indices(cg, x, y)
 
-    de_x = _descendants_bitmask(B, [xi])
-    universe = [v for v = 1:n if v != xi && v != yi && !de_x[v]]
+    de_x = _descendants_bitmask(B, xs)
+    universe = [v for v = 1:n if !(v in xs) && !(v in ys) && !de_x[v]]
     window = _constrain_universe(cg, universe, include, restrict)
     window === nothing && return nothing
     inc, pool = window
 
+    x_set = Set(B.nodes[xs])
     gx = build_graph(
         typeof(cg),
         Set(B.nodes),
-        filter(e -> !(is_directed(e) && e.src == x), cg.edges),
+        filter(e -> !(is_directed(e) && e.src in x_set), cg.edges),
     )
 
     return minimal_separator(

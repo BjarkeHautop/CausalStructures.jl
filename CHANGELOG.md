@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `iv_set`: new `include` keyword forces nodes into the instrument, matching `all_iv_sets`. (#27)
 - Graph constructors accept a bare `Symbol` as an isolated node, e.g. `DAG(directed(:A, :B), :C)`; `node(:C)` still works. (#29)
 - `markov_equivalent` compares any two graphs from the same separation family: a `DAG` or `AbstractPDAG` (`PDAG`, `CPDAG`, `MPDAG`) with another, or an `AbstractAG` (`AG`, `MAG`) or `PAG` with another, e.g. `markov_equivalent(dag, cpdag)` or `markov_equivalent(mag, pag)`. (#31)
+- `backdoor_set` on a `DAG` or `ADMG` accepts node sets for `x` and `y`, like `is_valid_backdoor` and `all_backdoor_sets`. (#32)
 
 ### Bug fixes
 

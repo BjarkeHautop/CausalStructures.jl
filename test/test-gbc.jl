@@ -22,6 +22,48 @@ end
     @test is_valid_adjustment(cg, :X, :Y, z)
 end
 
+@testitem "backdoor_set DAG/ADMG: node sets agree with exhaustive search" tags =
+    [:unit, :gbc] begin
+    using Random
+    function exists_backdoor(cg, xs, ys)
+        rest = setdiff(nodes(cg), xs, ys)
+        for mask = 0:(2^length(rest)-1)
+            z = [rest[k] for k in eachindex(rest) if isodd(mask >> (k - 1))]
+            is_valid_backdoor(cg, xs, ys, z) && return true
+        end
+        return false
+    end
+    rng = Xoshiro(4)
+    for trial = 1:300
+        cg = if isodd(trial)
+            generate_graph(rng, 6; p = 0.35)
+        else
+            generate_graph(rng, 6; p = 0.35, class = ADMG, latents = 2)
+        end
+        ns = nodes(cg)
+        length(ns) < 4 && continue
+        perm = ns[randperm(rng, length(ns))]
+        nx = rand(rng, 1:2)
+        xs, ys = perm[1:nx], perm[(nx+1):(nx+rand(rng, 1:2))]
+        z = backdoor_set(cg, xs, ys)
+        @test (z !== nothing) == exists_backdoor(cg, xs, ys)
+        z === nothing && continue
+        @test is_valid_backdoor(cg, xs, ys, z)
+        if length(xs) > 1
+            @test !any(v -> is_valid_backdoor(cg, xs, ys, setdiff(z, [v])), z)
+        end
+    end
+end
+
+@testitem "backdoor_set DAG: node sets" tags = [:unit, :gbc] begin
+    cg = DAG("L1 --> X1 + Y, L2 --> X2 + Y, X1 --> Y, X2 --> Y")
+    @test sort(backdoor_set(cg, [:X1, :X2], :Y)) == [:L1, :L2]
+    @test backdoor_set(cg, [:X1], :Y) == backdoor_set(cg, :X1, :Y)
+    @test backdoor_set(cg, :X1, [:Y, :X2]) == [:L1]
+    @test backdoor_set(cg, :Y, [:L1, :X1]) === nothing  # L1 is a parent of Y
+    @test backdoor_set(cg, [:X1, :X2], :Y; restrict = [:L1]) === nothing
+end
+
 # ── CPDAG (Corollary 4.2) ─────────────────────────────────────────────────────
 
 @testitem "backdoor_set CPDAG: unshielded colliders protect the parents" tags =
