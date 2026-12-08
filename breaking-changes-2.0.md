@@ -74,11 +74,10 @@
 - **`circle_size` is ambiguous with `node_shape = :circle`.** Rename to e.g.
   `circle_mark_size` for the `o` endpoint, and add a matching fill attribute
   next to `arrow_fill`: the `o` mark's fill is hard-coded `:white`
-  (`draw.jl`), which breaks on dark themes.
-- **Node defaults follow the theme.** `node_strokecolor` --> `@inherit
-  linecolor`, `node_label_color` --> `@inherit textcolor`, `node_color` -->
-  `@inherit backgroundcolor`, as `edge_color` / `edge_label_color` already
-  do. Changes default appearance under non-default themes.
+  (`draw.jl`), so on a dark theme it reads as a filled dot. Defaulting it to
+  the background color is safe, since its outline is the edge color, which
+  already follows the theme. (Node fill and label colors stay fixed on
+  purpose: a theme-driven `textcolor` could land on a same-color node fill.)
 - **`node_labels` / `edge_labels` --> `node_label` / `edge_label`** (optional).
   Every other per-node/per-edge attribute is singular yet accepts a `Dict`,
   and the singular makes `node_label_*` read as its sub-attributes.
