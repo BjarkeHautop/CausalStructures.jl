@@ -592,6 +592,38 @@ function markov_equivalent(cg1::DAG, cg2::DAG)
 end
 
 """
+    markov_equivalent(cg1::Union{DAG,AbstractPDAG}, cg2::Union{DAG,AbstractPDAG}) -> Bool
+
+Return `true` if the DAGs represented by `cg1` and `cg2` belong to the same Markov
+equivalence class. A [`DAG`](@ref) represents itself; an
+[`AbstractPDAG`](@ref) represents its consistent extensions, which all share its
+skeleton and v-structures and so lie in one class.
+
+Each `AbstractPDAG` is replaced by a consistent extension
+([`dag_from_pdag`](@ref)), which throws if it has none, and the two DAGs are
+compared as above. Two [`MPDAG`](@ref)s with different background knowledge are
+Markov equivalent when their underlying classes agree.
+
+# Examples
+
+```jldoctest
+julia> markov_equivalent(DAG("A --> B --> C"), CPDAG("A --- B --- C"))
+true
+
+julia> markov_equivalent(CPDAG("A --> B <-- C"), CPDAG("A --- B --- C"))
+false
+
+julia> markov_equivalent(MPDAG("A --> B --- C --- A"), CPDAG("A --- B --- C --- A"))
+true
+```
+"""
+markov_equivalent(cg1::Union{DAG,AbstractPDAG}, cg2::Union{DAG,AbstractPDAG}) =
+    markov_equivalent(_mec_representative(cg1), _mec_representative(cg2))
+
+_mec_representative(cg::DAG) = cg
+_mec_representative(cg::AbstractPDAG) = dag_from_pdag(cg)
+
+"""
     ag_to_mag(cg::AG) -> MAG
 
 Convert an [`AG`](@ref) to a Markov equivalent [`MAG`](@ref) by adding edges

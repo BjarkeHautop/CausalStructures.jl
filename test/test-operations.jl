@@ -870,3 +870,31 @@ end
     @test DAG(node(:A), [directed(:B, :C)]) == DAG("A, B --> C")
     @test DAG(Set([:A, :B]), [directed(:A, :B)]) == DAG("A --> B")
 end
+
+@testitem "markov_equivalent: across classes" tags = [:unit] begin
+    using Random
+    rng = Xoshiro(3)
+    for _ = 1:100
+        d1 = generate_graph(rng, 5; p = 0.4)
+        d2 = generate_graph(rng, 5; p = 0.4)
+        c1, c2 = dag_to_cpdag(d1), dag_to_cpdag(d2)
+        @test markov_equivalent(d1, c1)
+        @test markov_equivalent(c1, c2) == markov_equivalent(d1, d2)
+        @test markov_equivalent(d1, c2) == markov_equivalent(d1, d2)
+        @test markov_equivalent(reclass(c1, PDAG), d2) == markov_equivalent(d1, d2)
+    end
+    for _ = 1:100
+        m1 = generate_graph(rng, 5; p = 0.4, class = MAG, latents = 2)
+        m2 = generate_graph(rng, 5; p = 0.4, class = MAG, latents = 2)
+        p1, p2 = mag_to_pag(m1), mag_to_pag(m2)
+        @test markov_equivalent(m1, p1)
+        @test markov_equivalent(p1, p2) == markov_equivalent(m1, m2)
+        @test markov_equivalent(m1, p2) == markov_equivalent(m1, m2)
+    end
+    # A non-maximal AG is equivalent to its maximal MAG.
+    ag = AG("A <-> B <-> C <-> D, B --> D, C --> A")
+    @test markov_equivalent(ag, ag_to_mag(ag))
+    @test markov_equivalent(ag, mag_to_pag(ag_to_mag(ag)))
+    @test !markov_equivalent(DAG("A --> B --> C"), CPDAG("A --> B <-- C"))
+    @test !markov_equivalent(DAG("A --> B"), CPDAG("A --- C"))  # different nodes
+end
