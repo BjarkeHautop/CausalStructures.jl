@@ -277,6 +277,50 @@ end
     @test iv_set(DAG("Z --> X --> M --> Y, Z --> M, U --> X + Y"), :X, :Y) === nothing
 end
 
+@testitem "iv_set: include" tags = [:unit, :iv] begin
+    cg = DAG("Z1 --> X, Z2 --> X, X --> Y, U --> X + Y, Z3")
+    @test iv_set(cg, :X, :Y; include = :Z2) == (z = [:Z2], w = Symbol[])
+    # Z3 is irrelevant on its own, so a relevant node joins it.
+    @test iv_set(cg, :X, :Y; include = :Z3) == (z = [:Z1, :Z3], w = Symbol[])
+    @test iv_set(cg, :X, :Y; include = [:Z1, :Z2]) == (z = [:Z1, :Z2], w = Symbol[])
+    @test iv_set(cg, :X, :Y; include = :U) === nothing  # U --> Y breaks exclusion
+    @test iv_set(cg, :X, :Y; include = :X) === nothing
+    @test iv_set(cg, :X, :Y; include = :Z1, restrict = :Z2) === nothing
+    cg2 = DAG("W --> Z + Y, Z --> X --> Y, U --> X + Y")
+    @test iv_set(cg2, :X, :Y; include = :Z) == (z = [:Z], w = [:W])
+end
+
+@testitem "iv_set: include agrees with exhaustive search" tags = [:unit, :iv] begin
+    using Random
+    function exists_iv(cg, x, y, i)
+        ns = nodes(cg)
+        for e in ns
+            e in (x, y) && continue
+            z = e == i ? [i] : [i, e]
+            rest = setdiff(ns, [x, y, i, e])
+            for mask = 0:(2^length(rest)-1)
+                w = [rest[k] for k in eachindex(rest) if isodd(mask >> (k - 1))]
+                is_valid_iv(cg, x, y, z, w) && return true
+            end
+        end
+        return false
+    end
+    rng = Xoshiro(2)
+    for trial = 1:200
+        cg = if isodd(trial)
+            generate_graph(rng, 6; p = 0.35)
+        else
+            generate_graph(rng, 6; p = 0.35, class = ADMG, latents = 2)
+        end
+        ns = nodes(cg)
+        length(ns) < 3 && continue
+        x, y, i = ns[randperm(rng, length(ns))[1:3]]
+        r = iv_set(cg, x, y; include = i)
+        @test (r !== nothing) == exists_iv(cg, x, y, i)
+        r === nothing || @test i in r.z && is_valid_iv(cg, x, y, r.z, r.w)
+    end
+end
+
 @testitem "iv_set: agrees with exhaustive search" tags = [:unit, :iv] begin
     using Random
     function exists_iv(cg, x, y)

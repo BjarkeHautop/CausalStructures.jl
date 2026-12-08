@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### New features
+
+- `iv_set`: new `include` keyword forces nodes into the instrument, matching `all_iv_sets`. (#27)
+
 ### Bug fixes
 
 - `aid` with `type = :ancestor` no longer puts the treatment in its own adjustment set when the `"open"` preference is set to `false`. (#26)
