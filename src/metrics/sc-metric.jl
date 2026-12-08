@@ -130,8 +130,8 @@ function sc_metric(
 end
 
 function _one_sided_metric_order(
-    cg_truth::CausalGraph,
-    cg_test::CausalGraph,
+    cg_true::CausalGraph,
+    cg_guess::CausalGraph,
     ns::Vector{Symbol},
     k::Int,
     truth_separated::Bool,
@@ -139,37 +139,37 @@ function _one_sided_metric_order(
     total = Ref(0)
     count = Ref(0)
     _for_each_statement(ns, k) do x, y, s
-        _separated(cg_truth, x, y, s) == truth_separated || return
+        _separated(cg_true, x, y, s) == truth_separated || return
         count[] += 1
-        total[] += _separated(cg_test, x, y, s) != truth_separated
+        total[] += _separated(cg_guess, x, y, s) != truth_separated
     end
     return count[] == 0 ? 0.0 : total[] / count[]
 end
 
 """
-    markov_metric(cg_truth::CausalGraph, cg_test::CausalGraph;
+    markov_metric(cg_true::CausalGraph, cg_guess::CausalGraph;
                   max_order::Union{Nothing,Int} = nothing) -> Float64
 
-The Markov metric (c-metric) of `cg_test` relative to `cg_truth`
+The Markov metric (c-metric) of `cg_guess` relative to `cg_true`
 [wahlrunge2025separation](@cite). The proportion of order-graded connection
-statements `(X, Y, S)` that are connected in `cg_truth` but separated in
-`cg_test`, the false-negative rate for connections, i.e. how far `cg_test` is
-from satisfying the causal Markov condition relative to `cg_truth`.
+statements `(X, Y, S)` that are connected in `cg_true` but separated in
+`cg_guess`, the false-negative rate for connections, i.e. how far `cg_guess` is
+from satisfying the causal Markov condition relative to `cg_true`.
 
 Unlike [`sc_metric`](@ref), which compares graphs symmetrically, this treats
-`cg_truth` as a fixed reference (e.g. ground truth in a simulation). Same
+`cg_true` as a fixed reference (e.g. ground truth in a simulation). Same
 node-set/separation-notion requirements and `max_order` handling as
 [`sc_metric`](@ref).
 
-`0.0` means `cg_test` is at least as connected as `cg_truth` for every statement
+`0.0` means `cg_guess` is at least as connected as `cg_true` for every statement
 considered (in particular whenever the graphs are Markov equivalent). An order
-`k` with no connection statements in `cg_truth` contributes `0.0` rather than
+`k` with no connection statements in `cg_true` contributes `0.0` rather than
 being skipped, so every one of the `K + 1` orders counts toward the mean. See
 [`faithfulness_metric`](@ref) for the complementary false-positive rate.
 
 # Arguments
-- `cg_truth::CausalGraph`: the ground-truth graph.
-- `cg_test::CausalGraph`: the graph being evaluated.
+- `cg_true::CausalGraph`: the ground-truth graph.
+- `cg_guess::CausalGraph`: the graph being evaluated.
 
 # Keywords
 - `max_order::Union{Nothing,Int} = nothing`: the maximum conditioning-set
@@ -177,7 +177,7 @@ being skipped, so every one of the `K + 1` orders counts toward the mean. See
 
 # Returns
 The mean, over orders `k = 0, ..., K`, of the false-negative rate for
-connection statements of `cg_test` relative to `cg_truth`.
+connection statements of `cg_guess` relative to `cg_true`.
 
 # Examples
 
@@ -187,12 +187,12 @@ julia> g = DAG("A --> B --> C --> D");
 julia> markov_metric(g, g)
 0.0
 
-julia> cg_truth = DAG("A --> B --> C --> D"); cg_test = DAG("A --> B <-- C --> D");
+julia> cg_true = DAG("A --> B --> C --> D"); cg_guess = DAG("A --> B <-- C --> D");
 
-julia> markov_metric(cg_truth, cg_test)
+julia> markov_metric(cg_true, cg_guess)
 0.15277777777777776
 
-julia> markov_metric(cg_truth, cg_test; max_order = 0)
+julia> markov_metric(cg_true, cg_guess; max_order = 0)
 0.3333333333333333
 ```
 
@@ -201,38 +201,38 @@ julia> markov_metric(cg_truth, cg_test; max_order = 0)
 - [wahlrunge2025separation](@citet)
 """
 function markov_metric(
-    cg_truth::CausalGraph,
-    cg_test::CausalGraph;
+    cg_true::CausalGraph,
+    cg_guess::CausalGraph;
     max_order::Union{Nothing,Int} = nothing,
 )
-    ns, K = _sc_metric_setup(cg_truth, cg_test, max_order)
-    return sum(k -> _one_sided_metric_order(cg_truth, cg_test, ns, k, false), 0:K) / (K + 1)
+    ns, K = _sc_metric_setup(cg_true, cg_guess, max_order)
+    return sum(k -> _one_sided_metric_order(cg_true, cg_guess, ns, k, false), 0:K) / (K + 1)
 end
 
 """
-    faithfulness_metric(cg_truth::CausalGraph, cg_test::CausalGraph;
+    faithfulness_metric(cg_true::CausalGraph, cg_guess::CausalGraph;
                         max_order::Union{Nothing,Int} = nothing) -> Float64
 
-The faithfulness metric (s-metric) of `cg_test` relative to `cg_truth`
+The faithfulness metric (s-metric) of `cg_guess` relative to `cg_true`
 [wahlrunge2025separation](@cite). The proportion of order-graded separation
-statements `(X, Y, S)` that are separated in `cg_truth` but connected in
-`cg_test`, the false-positive rate for separations, i.e. how many spurious
-connections `cg_test` introduces relative to `cg_truth`.
+statements `(X, Y, S)` that are separated in `cg_true` but connected in
+`cg_guess`, the false-positive rate for separations, i.e. how many spurious
+connections `cg_guess` introduces relative to `cg_true`.
 
 Unlike [`sc_metric`](@ref), which compares graphs symmetrically, this treats
-`cg_truth` as a fixed reference (e.g. ground truth in a simulation). Same
+`cg_true` as a fixed reference (e.g. ground truth in a simulation). Same
 node-set/separation-notion requirements and `max_order` handling as
 [`sc_metric`](@ref).
 
-`0.0` means `cg_test` is at least as separated as `cg_truth` for every statement
+`0.0` means `cg_guess` is at least as separated as `cg_true` for every statement
 considered (in particular whenever the graphs are Markov equivalent). An order
-`k` with no separation statements in `cg_truth` contributes `0.0` rather than
+`k` with no separation statements in `cg_true` contributes `0.0` rather than
 being skipped, so every one of the `K + 1` orders counts toward the mean. See
 [`markov_metric`](@ref) for the complementary false-negative rate.
 
 # Arguments
-- `cg_truth::CausalGraph`: the ground-truth graph.
-- `cg_test::CausalGraph`: the graph being evaluated.
+- `cg_true::CausalGraph`: the ground-truth graph.
+- `cg_guess::CausalGraph`: the graph being evaluated.
 
 # Keywords
 - `max_order::Union{Nothing,Int} = nothing`: the maximum conditioning-set
@@ -240,7 +240,7 @@ being skipped, so every one of the `K + 1` orders counts toward the mean. See
 
 # Returns
 The mean, over orders `k = 0, ..., K`, of the false-positive rate for
-separation statements of `cg_test` relative to `cg_truth`.
+separation statements of `cg_guess` relative to `cg_true`.
 
 # Examples
 
@@ -250,12 +250,12 @@ julia> g = DAG("A --> B --> C --> D");
 julia> faithfulness_metric(g, g)
 0.0
 
-julia> cg_truth = DAG("A --> B --> C --> D"); cg_test = DAG("A --> B <-- C --> D");
+julia> cg_true = DAG("A --> B --> C --> D"); cg_guess = DAG("A --> B <-- C --> D");
 
-julia> faithfulness_metric(cg_truth, cg_test)
+julia> faithfulness_metric(cg_true, cg_guess)
 0.27777777777777773
 
-julia> faithfulness_metric(cg_truth, cg_test; max_order = 0)
+julia> faithfulness_metric(cg_true, cg_guess; max_order = 0)
 0.0
 ```
 
@@ -264,10 +264,10 @@ julia> faithfulness_metric(cg_truth, cg_test; max_order = 0)
 - [wahlrunge2025separation](@citet)
 """
 function faithfulness_metric(
-    cg_truth::CausalGraph,
-    cg_test::CausalGraph;
+    cg_true::CausalGraph,
+    cg_guess::CausalGraph;
     max_order::Union{Nothing,Int} = nothing,
 )
-    ns, K = _sc_metric_setup(cg_truth, cg_test, max_order)
-    return sum(k -> _one_sided_metric_order(cg_truth, cg_test, ns, k, true), 0:K) / (K + 1)
+    ns, K = _sc_metric_setup(cg_true, cg_guess, max_order)
+    return sum(k -> _one_sided_metric_order(cg_true, cg_guess, ns, k, true), 0:K) / (K + 1)
 end
