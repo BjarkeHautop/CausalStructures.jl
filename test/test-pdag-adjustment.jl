@@ -315,3 +315,69 @@ end
     @test !is_valid_adjustment(mpdag, :D, :B)
     @test !is_valid_adjustment(mpdag, :D, :B, Symbol[])
 end
+
+@testitem "adjustment_set :minimal (PDAG): agrees with exhaustive search" tags = [:unit] begin
+    using Random
+    subsets(v) = (v[[isodd(m >> (k - 1)) for k in eachindex(v)]] for m = 0:(2^length(v)-1))
+    rng = Xoshiro(6)
+    for trial = 1:300
+        dag = generate_graph(rng, 6; p = 0.4)
+        cg = if isodd(trial)
+            dag_to_cpdag(dag)
+        else
+            es = [e for e in edges(dag) if rand(rng) < 0.3]
+            dag_to_mpdag(
+                dag,
+                BackgroundKnowledge([required_directed(e.src, e.dst) for e in es]...),
+            )
+        end
+        ns = nodes(cg)
+        perm = ns[randperm(rng, length(ns))]
+        x, y = perm[1], perm[2]
+        rest = perm[3:end]
+        inc = rand(rng) < 0.3 ? rest[1:1] : Symbol[]
+        res =
+            rand(rng) < 0.5 ? nothing :
+            [rest[k] for k in eachindex(rest) if rand(rng) < 0.6]
+        pool = res === nothing ? rest : res  # include outside restrict admits no set
+        exists =
+            inc ⊆ pool &&
+            any(z -> inc ⊆ z && is_valid_adjustment(cg, x, y, z), subsets(pool))
+        z = if res === nothing
+            adjustment_set(cg, x, y; type = :minimal, include = inc)
+        else
+            adjustment_set(cg, x, y; type = :minimal, include = inc, restrict = res)
+        end
+        @test (z !== nothing) == exists
+        z === nothing && continue
+        @test inc ⊆ z && z ⊆ pool
+        @test is_valid_adjustment(cg, x, y, z)
+        free = setdiff(z, inc)
+        @test !any(
+            s -> length(s) < length(free) && is_valid_adjustment(cg, x, y, [inc; s]),
+            subsets(free),
+        )
+    end
+end
+
+@testitem "adjustment_set :minimal: DAG and keyword errors" tags = [:unit] begin
+    dag = DAG("C --> X, X --> F, X --> D --> Y, A --> X, A --> K --> Y, D --> G, Y --> H")
+    for z in (
+        adjustment_set(dag, :X, :Y; type = :minimal),
+        adjustment_set(dag, :X, :Y; type = :minimal, include = :C),
+        adjustment_set(dag, :X, :Y; type = :minimal, restrict = [:K, :C]),
+    )
+        @test is_valid_adjustment(dag, :X, :Y, z)
+    end
+    @test adjustment_set(dag, :X, :Y; type = :minimal, restrict = :C) === nothing
+    @test_throws ArgumentError adjustment_set(dag, :X, :Y; include = :C)
+    cpdag = CPDAG("A --> X <-- B, X --> Y, B --> Y")
+    @test_throws ArgumentError adjustment_set(cpdag, :X, :Y; include = :A)
+    @test_throws ArgumentError adjustment_set(cpdag, :X, :Y; type = :parents, restrict = :A)
+    @test adjustment_set(
+        PDAG("A --> X <-- B, X --- Y, B --> Y"),
+        :X,
+        :Y;
+        type = :minimal,
+    ) == [:B]  # closed under Meek's rules first
+end

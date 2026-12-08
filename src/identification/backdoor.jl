@@ -381,10 +381,14 @@ Compute an adjustment set for the causal effect of `x` on `y` in `cg`, or
 
 `x` and `y` may each be a single `Symbol` or an `AbstractVector{Symbol}`.
 
-Three types are supported:
+Four types are supported:
 
 - `:parents`: ``\\bigcup \\mathrm{Pa}(x) \\setminus \\{x, y\\}``.
 - `:backdoor`: Pearl backdoor formula.
+- `:minimal`: an inclusion-minimal set satisfying the generalized adjustment
+  criterion (see [`is_valid_adjustment`](@ref)), found as a minimal separator in
+  the proper back-door graph [perkovic2018complete](@cite). Returns `nothing` only
+  if no valid adjustment set exists within `include`/`restrict`.
 - `:optimal`: O-set ``\\mathrm{Pa}(\\mathrm{cn}(x,y)) \\setminus \\mathrm{Forb}(x,y)``,
   where ``\\mathrm{cn}(x,y)`` is the set of nodes other than `x` on proper causal
   paths from `x` to `y` (paths that meet `x` only at their first node) and
@@ -410,11 +414,12 @@ inclusion-minimal valid adjustment set.
 - `y::Union{Symbol,AbstractVector{Symbol}}`: the outcome node(s).
 
 # Keywords
-- `type::Symbol = :optimal`: one of `:parents`, `:backdoor`, or `:optimal`.
+- `type::Symbol = :optimal`: one of `:parents`, `:backdoor`, `:minimal`, or `:optimal`.
 - `include::Union{Symbol,AbstractVector{Symbol}} = Symbol[]`: nodes forced into the
-  set. Requires `type = :backdoor`.
+  set. Requires `type = :backdoor` or `type = :minimal`.
 - `restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing`: candidate pool
-  from which the set is drawn. Defaults to all nodes. Requires `type = :backdoor`.
+  from which the set is drawn. Defaults to all nodes. Requires `type = :backdoor` or
+  `type = :minimal`.
 
 # Returns
 A `Vector{Symbol}` adjustment set, or `nothing` if none exists.
@@ -439,6 +444,11 @@ julia> adjustment_set(dag, :X, :Y; type = :optimal)
 1-element Vector{Symbol}:
  :K
 
+julia> adjustment_set(dag, :X, :Y; type = :minimal, include = :C)
+2-element Vector{Symbol}:
+ :A
+ :C
+
 julia> dag2 = DAG("L1 --> X1, L1 --> Y, L2 --> X2, L2 --> Y, X1 --> Y, X2 --> Y");
 
 julia> sort(adjustment_set(dag2, [:X1, :X2], :Y; type = :optimal))
@@ -451,6 +461,7 @@ julia> sort(adjustment_set(dag2, [:X1, :X2], :Y; type = :optimal))
 
 - [henckel2022graphical](@citet)
 - [pearl2009causality](@citet)
+- [perkovic2018complete](@citet)
 """
 function adjustment_set(
     cg::DAG,
@@ -463,7 +474,9 @@ function adjustment_set(
     constrained = !isempty(_as_symbol_vec(include)) || restrict !== nothing
     constrained &&
         type !== :backdoor &&
-        throw(ArgumentError("include and restrict require type = :backdoor"))
+        type !== :minimal &&
+        throw(ArgumentError("include and restrict require type = :backdoor or :minimal"))
+    type === :minimal && return adjustment_set(reclass(cg, ADMG), x, y; include, restrict)
     B = cg.backend
     n = length(B.nodes)
     xs, ys = _effect_indices(cg, x, y)
@@ -545,7 +558,7 @@ function adjustment_set(
     else
         throw(
             ArgumentError(
-                "Unknown adjustment_set type $type. Use :parents, :backdoor, or :optimal.",
+                "Unknown adjustment_set type $type. Use :parents, :backdoor, :minimal, or :optimal.",
             ),
         )
     end
@@ -560,9 +573,17 @@ Compute an adjustment set for the causal effect of `x` on `y` in `cg`, or
 
 `x` and `y` may each be a single `Symbol` or an `AbstractVector{Symbol}`.
 
-Two types are supported:
+Three types are supported:
 
 - `:parents`: directed parents of `x`.
+- `:minimal`: an inclusion-minimal set satisfying the generalized adjustment
+  criterion (see [`is_valid_adjustment`](@ref)). By Lemma 10 of
+  [perkovic2018complete](@citet) (Lemma C.3 of [perkovic2017mpdag](@citet) for
+  MPDAGs), it is a minimal separator in the proper back-door graph of any DAG
+  `cg` represents, drawn from the nodes outside the forbidden set of `cg`.
+  Returns `nothing` only if no valid adjustment set exists within
+  `include`/`restrict`. Throws if `cg` has no consistent extension
+  (see [`dag_from_pdag`](@ref)).
 - `:optimal`: O-set ``\\mathrm{Pa}(\\mathrm{Cn}(x,y)) \\setminus \\mathrm{Forb}(x,y)``,
   where ``\\mathrm{Cn}(x,y)`` is the set of nodes on proper possibly directed paths
   from `x` to `y` and ``\\mathrm{Forb}(x,y)`` is the forbidden set (see
@@ -588,7 +609,11 @@ inclusion-minimal valid adjustment set.
 - `y::Union{Symbol,AbstractVector{Symbol}}`: the outcome node(s).
 
 # Keywords
-- `type::Symbol = :optimal`: one of `:parents` or `:optimal`.
+- `type::Symbol = :optimal`: one of `:parents`, `:minimal`, or `:optimal`.
+- `include::Union{Symbol,AbstractVector{Symbol}} = Symbol[]`: nodes forced into the
+  set. Requires `type = :minimal`.
+- `restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing`: candidate pool
+  from which the set is drawn. Defaults to all nodes. Requires `type = :minimal`.
 
 # Returns
 A `Vector{Symbol}` adjustment set, or `nothing` if none exists.
@@ -611,19 +636,36 @@ julia> sort(adjustment_set(pdag2, [:X1, :X2], :Y))
 2-element Vector{Symbol}:
  :L1
  :L2
+
+julia> cpdag = CPDAG("A --> X <-- B, A --- C, X --> Y, B --> Y");
+
+julia> adjustment_set(cpdag, :X, :Y; type = :minimal)
+1-element Vector{Symbol}:
+ :B
+
+julia> adjustment_set(cpdag, :X, :Y; type = :minimal, restrict = [:A, :C])  # B must be adjusted for
 ```
 
 # References
 
 - [henckel2022graphical](@citet)
+- [perkovic2018complete](@citet)
+- [perkovic2017mpdag](@citet)
 """
 function adjustment_set(
     cg::AbstractPDAG,
     x::Union{Symbol,AbstractVector{Symbol}},
     y::Union{Symbol,AbstractVector{Symbol}};
     type::Symbol = :optimal,
+    include::Union{Symbol,AbstractVector{Symbol}} = Symbol[],
+    restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing,
 )
+    constrained = !isempty(_as_symbol_vec(include)) || restrict !== nothing
+    constrained &&
+        type !== :minimal &&
+        throw(ArgumentError("include and restrict require type = :minimal"))
     cg = _adjustment_graph(cg)
+    type === :minimal && return _minimal_adjustment_set_pdag(cg, x, y, include, restrict)
     B = cg.backend
     n = length(B.nodes)
     xs, ys = _effect_indices(cg, x, y)
@@ -668,7 +710,11 @@ function adjustment_set(
         return is_valid_adjustment(cg, x, y, z) ? z : nothing
 
     else
-        throw(ArgumentError("Unknown adjustment_set type $type. Use :parents or :optimal."))
+        throw(
+            ArgumentError(
+                "Unknown adjustment_set type $type. Use :parents, :minimal, or :optimal.",
+            ),
+        )
     end
 end
 
