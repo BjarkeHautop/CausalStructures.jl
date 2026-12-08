@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Graph constructors accept a bare `Symbol` as an isolated node, e.g. `DAG(directed(:A, :B), :C)`; `node(:C)` still works. (#29)
 - `markov_equivalent` compares any two graphs from the same separation family: a `DAG` or `AbstractPDAG` (`PDAG`, `CPDAG`, `MPDAG`) with another, or an `AbstractAG` (`AG`, `MAG`) or `PAG` with another, e.g. `markov_equivalent(dag, cpdag)` or `markov_equivalent(mag, pag)`. (#31)
 - `backdoor_set` on a `DAG` or `ADMG` accepts node sets for `x` and `y`, like `is_valid_backdoor` and `all_backdoor_sets`. (#32)
+- `ancestors`, `descendants`, `anteriors`, `posteriors`, `possible_ancestors` and `possible_descendants` accept a vector of nodes, returning the union over its members. With `open = true` every member is excluded, even one reached from another member. (#33)
 
 ### Bug fixes
 

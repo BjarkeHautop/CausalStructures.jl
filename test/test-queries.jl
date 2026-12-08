@@ -828,3 +828,35 @@ end
         @test is_cpdag(cpdag)
     end
 end
+
+@testitem "traversal: node sets" tags = [:unit] begin
+    dag = DAG("A --> B --> C, D --> C")
+    @test ancestors(dag, [:B, :C]) == [:A, :D]
+    @test sort(ancestors(dag, [:B, :C]; open = false)) == [:A, :B, :C, :D]
+    @test descendants(dag, [:A, :D]) == [:B, :C]
+    @test ancestors(dag, Symbol[]) == Symbol[]
+    @test_throws ArgumentError ancestors(dag, [:A, :Z])
+
+    using Random
+    rng = Xoshiro(5)
+    fs = (
+        (ancestors, (DAG, CPDAG, ADMG, MAG)),
+        (descendants, (DAG, CPDAG, ADMG, MAG)),
+        (anteriors, (DAG, CPDAG, ADMG, MAG)),
+        (posteriors, (DAG, CPDAG, ADMG, MAG)),
+        (possible_ancestors, (CPDAG, PAG)),
+        (possible_descendants, (CPDAG, PAG)),
+    )
+    for _ = 1:30, (f, classes) in fs, cls in classes
+        latents = cls in (ADMG, MAG, PAG) ? 2 : 0
+        cg = generate_graph(rng, 6; p = 0.35, class = cls, latents)
+        ns = nodes(cg)
+        xs = ns[randperm(rng, length(ns))[1:min(3, length(ns))]]
+        union_open = reduce(union, (f(cg, v; open = true) for v in xs); init = Symbol[])
+        @test Set(f(cg, xs; open = true)) == setdiff(Set(union_open), xs)
+        @test Set(f(cg, xs; open = false)) == union(Set(union_open), xs)
+        v = first(xs)
+        @test Set(f(cg, [v]; open = true)) == Set(f(cg, v; open = true))
+        @test Set(f(cg, [v]; open = false)) == Set(f(cg, v; open = false))
+    end
+end
