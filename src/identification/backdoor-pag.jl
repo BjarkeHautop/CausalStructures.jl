@@ -56,7 +56,7 @@ function backdoor_set(cg::PAG, x::Symbol, y::Symbol)
         length(_circle_parents_slice(B, xi))
 
     visible_children = _visible_children_symbols(B, xi)
-    poss_de = Set(possible_descendants(cg, x))
+    poss_de = Set(possible_descendants(cg, x; open = true))
 
     # Only classical (no-selection-variable) MAGs are in R*.
     for m in enumerate_mags(cg; selection_bias = false)

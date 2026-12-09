@@ -858,3 +858,15 @@ end
     @test_throws ArgumentError add_edges(g, bidirected(:X, :Z))
     @test_throws ArgumentError add_edges(g, bidirected(:Z, :X))
 end
+
+@testitem "constructors accept bare Symbols as isolated nodes" tags = [:unit] begin
+    for T in (DAG, UG, PDAG, CPDAG, MPDAG, ADMG, AG, MAG, PAG, UNKNOWN)
+        @test T(:A, :B) == T(node(:A), node(:B))
+        @test nodes(T(:A)) == [:A]
+    end
+    @test DAG(directed(:A, :B), :C) == DAG(directed(:A, :B), node(:C))
+    # A single node followed by an edge vector is items, not the (nodes, edges) form.
+    @test DAG(:A, [directed(:B, :C)]) == DAG("A, B --> C")
+    @test DAG(node(:A), [directed(:B, :C)]) == DAG("A, B --> C")
+    @test DAG(Set([:A, :B]), [directed(:A, :B)]) == DAG("A --> B")
+end

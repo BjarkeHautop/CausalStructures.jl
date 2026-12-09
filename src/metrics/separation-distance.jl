@@ -1,6 +1,6 @@
-# Separation distances (Wahl & Runge 2025): for each pair non-adjacent in cg2, pick
-# a separator via a class-specific strategy and check it still separates the
-# pair in cg1. Not symmetric in general; pass `symmetric = true` for the mean
+# Separation distances (Wahl & Runge 2025): for each pair non-adjacent in cg_guess,
+# pick a separator via a class-specific strategy and check it still separates the
+# pair in cg_true. Not symmetric in general; pass `symmetric = true` for the mean
 # of both directions.
 
 _separated(cg::Union{DAG,AbstractPDAG}, x, y, z) = d_separated(cg, x, y, z)
@@ -59,17 +59,18 @@ function _mb_enhanced(base_separator, cg::CausalGraph, x::Symbol, y::Symbol)
     return y in mb ? base_separator(cg, x, y) : mb
 end
 
+# Separators are read off `cg_read` and verified in `cg_verify`.
 function _separation_distance_one_way(
-    cg1::CausalGraph,
-    cg2::CausalGraph,
+    cg_verify::CausalGraph,
+    cg_read::CausalGraph,
     separator;
     normalized::Bool,
 )
-    node_set = _check_same_nodes(cg1, cg2)
+    node_set = _check_same_nodes(cg_verify, cg_read)
     d = 0
-    for (x, y) in _nonadjacent_pairs(cg2)
-        s = separator(cg2, x, y)
-        _separated(cg1, x, y, s) || (d += 1)
+    for (x, y) in _nonadjacent_pairs(cg_read)
+        s = separator(cg_read, x, y)
+        _separated(cg_verify, x, y, s) || (d += 1)
     end
     normalized || return d
     mp = _max_pairs(length(node_set))
@@ -77,50 +78,52 @@ function _separation_distance_one_way(
 end
 
 function _separation_distance(
-    cg1::CausalGraph,
-    cg2::CausalGraph,
+    cg_true::CausalGraph,
+    cg_guess::CausalGraph,
     separator;
     normalized::Bool,
     symmetric::Bool,
 )
-    symmetric || return _separation_distance_one_way(cg1, cg2, separator; normalized)
-    a = _separation_distance_one_way(cg1, cg2, separator; normalized)
-    b = _separation_distance_one_way(cg2, cg1, separator; normalized)
+    symmetric ||
+        return _separation_distance_one_way(cg_true, cg_guess, separator; normalized)
+    a = _separation_distance_one_way(cg_true, cg_guess, separator; normalized)
+    b = _separation_distance_one_way(cg_guess, cg_true, separator; normalized)
     return (a + b) / 2
 end
 
 """
-    separation_distance(cg1::DAG, cg2::DAG; strategy::Symbol = :parents,
+    separation_distance(cg_true::DAG, cg_guess::DAG; strategy::Symbol = :parents,
                          mb_enhanced::Bool = false, symmetric::Bool = false,
                          normalized::Bool = false) -> Real
-    separation_distance(cg1::AbstractAG, cg2::AbstractAG; mb_enhanced::Bool = false,
+    separation_distance(cg_true::AbstractAG, cg_guess::AbstractAG; mb_enhanced::Bool = false,
                          symmetric::Bool = false, normalized::Bool = false) -> Real
-    separation_distance(cg1::AbstractPDAG, cg2::AbstractPDAG; mb_enhanced::Bool = false,
+    separation_distance(cg_true::AbstractPDAG, cg_guess::AbstractPDAG; mb_enhanced::Bool = false,
                          symmetric::Bool = false, normalized::Bool = false) -> Real
-    separation_distance(cg1::PAG, cg2::PAG; mb_enhanced::Bool = false,
+    separation_distance(cg_true::PAG, cg_guess::PAG; mb_enhanced::Bool = false,
                          symmetric::Bool = false, normalized::Bool = false) -> Real
 
-Separation distance (SD) from `cg1` to `cg2` [wahlrunge2025separation](@cite). For
-every pair of nodes non-adjacent in `cg2`, picks a separator in `cg2` (per
-`strategy`, where applicable) and checks whether it still separates the pair
-in `cg1`, returning the number of pairs where it does not.
+Separation distance (SD) of `cg_guess` relative to `cg_true`
+[wahlrunge2025separation](@cite). For every pair of nodes non-adjacent in
+`cg_guess`, picks a separator in `cg_guess` (per `strategy`, where applicable)
+and checks whether it still separates the pair in `cg_true`, returning the
+number of pairs where it does not.
 
-**Not symmetric in general** (separators are read off `cg2`, then verified in
-`cg1`); pass `symmetric = true` for the mean of both directions (zero iff `cg1`
-and `cg2` are Markov equivalent, for `mb_enhanced = false`).
+**Not symmetric in general** (separators are read off `cg_guess`, then verified
+in `cg_true`); pass `symmetric = true` for the mean of both directions (zero iff
+`cg_true` and `cg_guess` are Markov equivalent, for `mb_enhanced = false`).
 
 The separator is class-specific:
 
 - For a [`DAG`](@ref), `strategy` is `:parents` (default,
-  `parents(cg2, x) ∪ parents(cg2, y)`), `:ancestors`
-  (`ancestors(cg2, x) ∪ ancestors(cg2, y)`), or `:zl` ([`minimal_separator`](@ref)).
+  `parents(cg_guess, x) ∪ parents(cg_guess, y)`), `:ancestors`
+  (`ancestors(cg_guess, x) ∪ ancestors(cg_guess, y)`), or `:zl` ([`minimal_separator`](@ref)).
 - For an [`AbstractAG`](@ref) (`AG`/`MAG`) or [`PAG`](@ref), ZL-separation is
   the only strategy proven valid, so there is no `strategy` keyword there; it
   also works on `DAG`s, just usually more expensive than
   `:parents`/`:ancestors`.
 - For an [`AbstractPDAG`](@ref) (`PDAG`/`CPDAG`/`MPDAG`), **p-parent
-  separation** is used: `ppa(cg2, x) ∪ ppa(cg2, y)`, where `ppa(v)` is the union
-  of `v`'s parents across every DAG consistent with `cg2`'s edges (via
+  separation** is used: `ppa(cg_guess, x) ∪ ppa(cg_guess, y)`, where `ppa(v)` is the union
+  of `v`'s parents across every DAG consistent with `cg_guess`'s edges (via
   [`possible_parent_sets`](@ref)). Unlike plain [`parents`](@ref), this is
   invariant under Markov equivalence, matching what an `AbstractPDAG` fixes.
 
@@ -129,8 +132,9 @@ every `y` not already in it (falling back to the base strategy otherwise);
 often cheaper on sparse graphs.
 
 # Arguments
-- `cg1::CausalGraph`: the graph the separator is verified in.
-- `cg2::CausalGraph`: the graph the separator is read off, of the same class as `cg1`.
+- `cg_true::CausalGraph`: the ground-truth graph, in which separators are verified.
+- `cg_guess::CausalGraph`: the graph being evaluated, from which separators are read
+  off; of the same class as `cg_true`.
 
 # Keywords
 - `strategy::Symbol = :parents`: the separator strategy for `DAG`s, one of
@@ -141,8 +145,8 @@ often cheaper on sparse graphs.
 - `normalized::Bool = false`: divide by the number of node pairs.
 
 # Returns
-The number of pairs non-adjacent in `cg2` whose `cg2`-separator fails to
-separate them in `cg1`, or, if `normalized = true`, that count divided by
+The number of pairs non-adjacent in `cg_guess` whose `cg_guess`-separator fails
+to separate them in `cg_true`, or, if `normalized = true`, that count divided by
 `n * (n - 1) / 2` (a value in `[0, 1]`), or the mean of both directions if
 `symmetric = true`.
 
@@ -158,18 +162,18 @@ julia> separation_distance(DAG("A --> C <-- B"), DAG("A --> B --> C"))
 julia> separation_distance(DAG("A --> C <-- B"), DAG("A --> B --> C"); symmetric = true)
 1.0
 
-julia> cg1 = DAG("A --> B --> C, A --> C, C --> D"); cg2 = DAG("A --> B --> C --> D");
+julia> cg_true = DAG("A --> B --> C, A --> C, C --> D"); cg_guess = DAG("A --> B --> C --> D");
 
-julia> separation_distance(cg1, cg2)
+julia> separation_distance(cg_true, cg_guess)
 1
 
-julia> separation_distance(cg1, cg2; strategy = :zl)
+julia> separation_distance(cg_true, cg_guess; strategy = :zl)
 2
 
-julia> separation_distance(cg1, cg2; mb_enhanced = true)
+julia> separation_distance(cg_true, cg_guess; mb_enhanced = true)
 2
 
-julia> separation_distance(cg1, cg2; normalized = true)
+julia> separation_distance(cg_true, cg_guess; normalized = true)
 0.16666666666666666
 
 julia> separation_distance(MAG("A <-> B, C --> B --> D"), MAG("A <-> B, C --> B --> D"))
@@ -197,8 +201,8 @@ julia> separation_distance(pag1, pag2)
 - [maathuis2009estimating](@citet)
 """
 function separation_distance(
-    cg1::DAG,
-    cg2::DAG;
+    cg_true::DAG,
+    cg_guess::DAG;
     strategy::Symbol = :parents,
     mb_enhanced::Bool = false,
     symmetric::Bool = false,
@@ -206,23 +210,23 @@ function separation_distance(
 )
     base(cg, x, y) = _dag_strategy_separator(cg, strategy, x, y)
     sep = mb_enhanced ? (cg, x, y) -> _mb_enhanced(base, cg, x, y) : base
-    return _separation_distance(cg1, cg2, sep; normalized, symmetric)
+    return _separation_distance(cg_true, cg_guess, sep; normalized, symmetric)
 end
 
 function separation_distance(
-    cg1::AbstractAG,
-    cg2::AbstractAG;
+    cg_true::AbstractAG,
+    cg_guess::AbstractAG;
     mb_enhanced::Bool = false,
     symmetric::Bool = false,
     normalized::Bool = false,
 )
     sep = mb_enhanced ? (cg, x, y) -> _mb_enhanced(_zl_separator, cg, x, y) : _zl_separator
-    return _separation_distance(cg1, cg2, sep; normalized, symmetric)
+    return _separation_distance(cg_true, cg_guess, sep; normalized, symmetric)
 end
 
 function separation_distance(
-    cg1::AbstractPDAG,
-    cg2::AbstractPDAG;
+    cg_true::AbstractPDAG,
+    cg_guess::AbstractPDAG;
     mb_enhanced::Bool = false,
     symmetric::Bool = false,
     normalized::Bool = false,
@@ -230,16 +234,16 @@ function separation_distance(
     sep =
         mb_enhanced ? (cg, x, y) -> _mb_enhanced(_possible_parent_separator, cg, x, y) :
         _possible_parent_separator
-    return _separation_distance(cg1, cg2, sep; normalized, symmetric)
+    return _separation_distance(cg_true, cg_guess, sep; normalized, symmetric)
 end
 
 function separation_distance(
-    cg1::PAG,
-    cg2::PAG;
+    cg_true::PAG,
+    cg_guess::PAG;
     mb_enhanced::Bool = false,
     symmetric::Bool = false,
     normalized::Bool = false,
 )
     sep = mb_enhanced ? (cg, x, y) -> _mb_enhanced(_zl_separator, cg, x, y) : _zl_separator
-    return _separation_distance(cg1, cg2, sep; normalized, symmetric)
+    return _separation_distance(cg_true, cg_guess, sep; normalized, symmetric)
 end

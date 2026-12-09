@@ -10,7 +10,7 @@ underlying theory, see, for instance, [pearl2009causality](@citet) or
 
 Each graph type is its own constructor: call [`DAG`](@ref), [`ADMG`](@ref),
 [`PAG`](@ref), etc. with some edges (and, if you have isolated
-nodes, some [`node`](@ref)s).
+nodes, those nodes as `Symbol`s or [`node`](@ref)s).
 
 ```@docs
 node

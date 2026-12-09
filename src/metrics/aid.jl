@@ -3,11 +3,11 @@
 # applied to cg_guess to obtain a claim about the effect of T on Y, which is
 # then checked against cg_true using the Generalized Adjustment Criterion.
 
-_poss_descendants(cg::DAG, t::Symbol) = descendants(cg, t)
-_poss_descendants(cg::AbstractPDAG, t::Symbol) = possible_descendants(cg, t)
+_poss_descendants(cg::DAG, t::Symbol) = descendants(cg, t; open = true)
+_poss_descendants(cg::AbstractPDAG, t::Symbol) = possible_descendants(cg, t; open = true)
 
-_poss_ancestors(cg::DAG, t::Symbol) = ancestors(cg, t)
-_poss_ancestors(cg::AbstractPDAG, t::Symbol) = possible_ancestors(cg, t)
+_poss_ancestors(cg::DAG, t::Symbol) = ancestors(cg, t; open = true)
+_poss_ancestors(cg::AbstractPDAG, t::Symbol) = possible_ancestors(cg, t; open = true)
 
 # (G, T, Y) is amenable if no proper possibly directed path from T to Y starts
 # with an undirected edge (Perkovic et al. 2018); DAGs have no undirected

@@ -519,7 +519,7 @@ function pagcauses(cg::PAG, x::Symbol, y::Symbol)
     n = length(node_vec)
     xi, yi = index[x], index[y]
 
-    x in possible_ancestors(cg, y) || return Vector{Symbol}[]
+    x in possible_ancestors(cg, y; open = true) || return Vector{Symbol}[]
 
     bd = backdoor_set(cg, x, y)
     bd === nothing || return [sort(bd)]

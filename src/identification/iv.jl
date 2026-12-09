@@ -125,7 +125,7 @@ function is_valid_iv(
 end
 
 """
-    iv_set(cg::Union{DAG,ADMG}, x::Symbol, y; restrict = nothing)
+    iv_set(cg::Union{DAG,ADMG}, x::Symbol, y; include = Symbol[], restrict = nothing)
         -> Union{Nothing,NamedTuple{(:z, :w)}}
 
 Find an instrument `z` for the causal effect of `x` on `y` in `cg`, together with
@@ -138,12 +138,17 @@ from `x` to `y` removed, and a minimal separator inside it. The pair with the
 smallest of these `w` is returned, so an unconditional instrument (`w = ∅`) is
 returned whenever one exists.
 
+Without `include`, `z` is a single node. With `include`, `z` is `include`
+itself, or `include` plus one more node when no node of `include` satisfies the
+relevance condition.
+
 # Arguments
 - `cg::Union{DAG,ADMG}`: the graph to search.
 - `x::Symbol`: the treatment node.
 - `y::Union{Symbol,AbstractVector{Symbol}}`: the outcome node(s).
 
 # Keywords
+- `include::Union{Symbol,AbstractVector{Symbol}} = Symbol[]`: nodes forced into `z`.
 - `restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing`: the nodes
   allowed in `z` and `w`, e.g. the observed ones. Defaults to all nodes.
 
@@ -165,6 +170,14 @@ julia> iv_set(dag2, :X, :Y)
 
 julia> iv_set(dag2, :X, :Y; restrict = [:Z, :X, :Y]) === nothing  # W unobserved
 true
+
+julia> dag3 = DAG("Z1 --> X, Z2 --> X, X --> Y, U --> X + Y");
+
+julia> iv_set(dag3, :X, :Y; include = :Z2)
+(z = [:Z2], w = Symbol[])
+
+julia> iv_set(dag3, :X, :Y; include = :U) === nothing  # U --> Y breaks exclusion
+true
 ```
 
 # References
@@ -175,6 +188,7 @@ function iv_set(
     cg::Union{DAG,ADMG},
     x::Symbol,
     y::Union{Symbol,AbstractVector{Symbol}};
+    include::Union{Symbol,AbstractVector{Symbol}} = Symbol[],
     restrict::Union{Nothing,Symbol,AbstractVector{Symbol}} = nothing,
 )
     B = cg.backend
@@ -191,29 +205,38 @@ function iv_set(
     for yi in ys
         allowed[yi] = false
     end
+    inc = _node_indices(cg, include)
+    all(v -> allowed[v], inc) || return nothing
     w_allowed = allowed .& .!_forbidden_set(B, [x_idx], ys)
     Bd = _build_g_iv(cg, x, y).backend
 
+    # Candidate instruments: `inc` alone, then `inc` plus one more node. Exclusion
+    # must hold for every node of z separately, so a larger z only helps relevance,
+    # which one extra node suffices to witness.
+    candidates = isempty(inc) ? Vector{Int}[] : [inc]
+    for v = 1:n
+        allowed[v] && !(v in inc) && push!(candidates, [inc; v])
+    end
+
     best = nothing
-    for z = 1:n
-        allowed[z] || continue
-        res = [v for v = 1:n if w_allowed[v] && v != z]
-        w_near = _find_nearest_sep(Bd, ys, [z], Int[], res)
+    for z in candidates
+        res = [v for v = 1:n if w_allowed[v] && !(v in z)]
+        w_near = _find_nearest_sep(Bd, ys, z, Int[], res)
         w_near === nothing && continue  # exclusion
         # Shrink to a minimal separator. The second pass always finds one, since
         # w_near itself separates z from y.
-        w_z = _find_nearest_sep(Bd, [z], ys, Int[], w_near)::Vector{Int}
+        w_z = _find_nearest_sep(Bd, z, ys, Int[], w_near)::Vector{Int}
         w_min = intersect(w_near, w_z)
         for w in (w_min, w_near)
             (best === nothing || length(w) < length(best[2])) || continue
-            m_separated(cg, B.nodes[z], x, B.nodes[w]) && continue  # relevance
+            all(zi -> m_separated(cg, B.nodes[zi], x, B.nodes[w]), z) && continue  # relevance
             best = (z, w)
             break
         end
         best !== nothing && isempty(best[2]) && break
     end
     best === nothing && return nothing
-    return (z = [B.nodes[best[1]]], w = B.nodes[best[2]])
+    return (z = sort(B.nodes[best[1]]), w = B.nodes[best[2]])
 end
 
 """

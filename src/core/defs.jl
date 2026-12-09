@@ -144,7 +144,7 @@ DAG with 3 nodes and 2 edges:
   edges:
     A --> B, B --> C
 
-julia> dag_iso = DAG(directed(:A, :B), node(:C))
+julia> dag_iso = DAG(directed(:A, :B), :C)
 DAG with 3 nodes and 1 edge:
   nodes: A, B, C
   edges:
@@ -561,7 +561,7 @@ end
     node(name::Symbol) -> GraphNode
 
 Wrap a symbol as an isolated node for inclusion in a graph constructor such as
-[`DAG`](@ref).
+[`DAG`](@ref). Passing the bare `Symbol` (`DAG(:A, :B)`) is equivalent.
 
 # Arguments
 - `name::Symbol`: the node's name.

@@ -8,7 +8,8 @@ using DocumenterDocstringStyle
 bib = CitationBibliography(joinpath(@__DIR__, "src", "references.bib"); style = :authoryear)
 
 # Copy the root CHANGELOG.md into the docs, linking each release header to its
-# GitHub release tag (e.g. `## [0.6.0] - 2026-09-14` -> a link to the v0.6.0 release).
+# GitHub release tag (e.g. `## [0.6.0] - 2026-09-14` -> a link to the v0.6.0 release)
+# and each pull request reference (e.g. `(#26)`) to its pull request.
 const _repo_url = "https://github.com/BjarkeHautop/CausalStructures.jl"
 
 function _add_release_links(line::AbstractString)
@@ -17,6 +18,10 @@ function _add_release_links(line::AbstractString)
     tag, rest = m.captures
     return "## [$tag]($_repo_url/releases/tag/v$tag) $rest"
 end
+
+# `m` is the whole match, e.g. "(#26)"
+_add_pr_links(line::AbstractString) =
+    replace(line, r"\(#[0-9]+\)" => m -> "([$(m[2:end-1])]($_repo_url/pull/$(m[3:end-1])))")
 
 let changelog_path = joinpath(@__DIR__, "src", "85-changelog.md")
     open(changelog_path, "w") do io
@@ -29,7 +34,7 @@ let changelog_path = joinpath(@__DIR__, "src", "85-changelog.md")
             """,
         )
         for line in eachline(joinpath(dirname(@__DIR__), "CHANGELOG.md"))
-            println(io, _add_release_links(line))
+            println(io, _add_pr_links(_add_release_links(line)))
         end
     end
 end
