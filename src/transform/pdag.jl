@@ -604,6 +604,13 @@ Each `AbstractPDAG` is replaced by a consistent extension
 compared as above. Two [`MPDAG`](@ref)s with different background knowledge are
 Markov equivalent when their underlying classes agree.
 
+# Arguments
+- `cg1::Union{DAG,AbstractPDAG}`: the first graph to compare.
+- `cg2::Union{DAG,AbstractPDAG}`: the second graph to compare.
+
+# Returns
+`true` if the classes represented by `cg1` and `cg2` agree, `false` otherwise.
+
 # Examples
 
 ```jldoctest

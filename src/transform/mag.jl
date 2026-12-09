@@ -875,6 +875,13 @@ Return `true` if `cg1` and `cg2` impose the same m-separation constraints. An
 [`PAG`](@ref) by a MAG in its class ([`mag_from_pag`](@ref)); the two MAGs are
 then compared as above.
 
+# Arguments
+- `cg1::Union{AbstractAG,PAG}`: the first graph to compare.
+- `cg2::Union{AbstractAG,PAG}`: the second graph to compare.
+
+# Returns
+`true` if `cg1` and `cg2` are Markov equivalent, `false` otherwise.
+
 # Examples
 
 ```jldoctest
