@@ -25,13 +25,20 @@ concurrency:
 
 jobs:
   trimtrace:
-    name: Public API under --trim=safe
+    name: Public API under --trim=safe (Julia ${{ matrix.version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - "1.13"
+          - "1.14"
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
-          version: "1.13"
+          version: ${{ matrix.version }}
+          include-all-prereleases: true
       - uses: julia-actions/cache@v3
       - name: Install TrimTrace and the package
         run: |
