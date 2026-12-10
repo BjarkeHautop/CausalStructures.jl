@@ -98,7 +98,7 @@ function _directed_reach(cg, node::Symbol, slice::F; open::Bool) where {F<:Funct
 end
 
 """
-    ancestors(cg::Union{DAG,AbstractPDAG,ADMG,AbstractAG}, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    ancestors(cg::Union{DAG,AbstractPDAG,ADMG,AbstractAG}, node; open::Bool = true) -> Vector{Symbol}
 
 Return the ancestors of `node` in `cg`: all nodes from which `node` is
 reachable by following directed edges forward.
@@ -108,9 +108,13 @@ the result. When `open = false` (closed definition), `node` is included. The
 default can be changed project-wide via Preferences.jl:
 `set_preferences!(CausalStructures, "open" => false)` (restart Julia after).
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::Union{DAG,AbstractPDAG,ADMG,AbstractAG}`: the graph to query.
-- `node::Symbol`: the node whose ancestors to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose ancestors to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -134,6 +138,10 @@ julia> ancestors(dag, :C)
 2-element Vector{Symbol}:
  :A
  :B
+
+julia> ancestors(dag, [:B, :C])  # B is an ancestor of C, but a member of the set
+1-element Vector{Symbol}:
+ :A
 ```
 """
 function ancestors(
@@ -145,7 +153,7 @@ function ancestors(
 end
 
 """
-    descendants(cg::Union{DAG,AbstractPDAG,ADMG,AbstractAG}, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    descendants(cg::Union{DAG,AbstractPDAG,ADMG,AbstractAG}, node; open::Bool = true) -> Vector{Symbol}
 
 Return the descendants of `node` in `cg`: all nodes reachable from `node` by
 following directed edges forward.
@@ -155,9 +163,13 @@ the result. When `open = false` (closed definition), `node` is included. The
 default can be changed project-wide via Preferences.jl:
 `set_preferences!(CausalStructures, "open" => false)` (restart Julia after).
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::Union{DAG,AbstractPDAG,ADMG,AbstractAG}`: the graph to query.
-- `node::Symbol`: the node whose descendants to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose descendants to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -338,7 +350,7 @@ function _b_possibly_causal_dfs!(
 end
 
 """
-    possible_ancestors(cg::AbstractPDAG, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    possible_ancestors(cg::AbstractPDAG, node; open::Bool = true) -> Vector{Symbol}
 
 Return the possible ancestors of `node` in `cg`: all nodes `V` with a
 **b-possibly directed path** from `V` to `node`.
@@ -358,9 +370,13 @@ When `open = true` (default), `node` itself is excluded. When `open = false`
 (closed definition), `node` is included. The default can be changed via
 Preferences.jl: `set_preferences!(CausalStructures, "open" => false)`.
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::AbstractPDAG`: the graph to query.
-- `node::Symbol`: the node whose possible ancestors to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose possible ancestors to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -401,7 +417,7 @@ function possible_ancestors(cg::AbstractPDAG, node::Symbol; open::Bool = _OPEN_D
 end
 
 """
-    possible_descendants(cg::AbstractPDAG, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    possible_descendants(cg::AbstractPDAG, node; open::Bool = true) -> Vector{Symbol}
 
 Return the possible descendants of `node` in `cg`: all nodes `V` with a
 **b-possibly directed path** from `node` to `V`.
@@ -421,9 +437,13 @@ When `open = true` (default), `node` itself is excluded. When `open = false`
 (closed definition), `node` is included. The default can be changed via
 Preferences.jl: `set_preferences!(CausalStructures, "open" => false)`.
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::AbstractPDAG`: the graph to query.
-- `node::Symbol`: the node whose possible descendants to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose possible descendants to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -464,7 +484,7 @@ function possible_descendants(cg::AbstractPDAG, node::Symbol; open::Bool = _OPEN
 end
 
 """
-    possible_ancestors(cg::PAG, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    possible_ancestors(cg::PAG, node; open::Bool = true) -> Vector{Symbol}
 
 Return the possible ancestors of `node` in `cg`: all nodes `V` for which there
 exists at least one MAG in the equivalence class represented by `cg` in which
@@ -485,9 +505,13 @@ When `open = true` (default), `node` itself is excluded. When `open = false`
 (closed definition), `node` is included. The default can be changed via
 Preferences.jl: `set_preferences!(CausalStructures, "open" => false)`.
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::PAG`: the graph to query.
-- `node::Symbol`: the node whose possible ancestors to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose possible ancestors to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -548,7 +572,7 @@ function possible_ancestors(cg::PAG, node::Symbol; open::Bool = _OPEN_DEFAULT)
 end
 
 """
-    possible_descendants(cg::PAG, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    possible_descendants(cg::PAG, node; open::Bool = true) -> Vector{Symbol}
 
 Return the possible descendants of `node` in `cg`: all nodes `V` for which
 there exists at least one MAG in the equivalence class represented by `cg` in
@@ -569,9 +593,13 @@ When `open = true` (default), `node` itself is excluded. When `open = false`
 (closed definition), `node` is included. The default can be changed via
 Preferences.jl: `set_preferences!(CausalStructures, "open" => false)`.
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::PAG`: the graph to query.
-- `node::Symbol`: the node whose possible descendants to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose possible descendants to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -631,7 +659,7 @@ function possible_descendants(cg::PAG, node::Symbol; open::Bool = _OPEN_DEFAULT)
 end
 
 """
-    anteriors(cg::Union{DAG,ADMG,AbstractPDAG,AbstractAG}, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    anteriors(cg::Union{DAG,ADMG,AbstractPDAG,AbstractAG}, node; open::Bool = true) -> Vector{Symbol}
 
 Return the anteriors of `node` in `cg`: all nodes from which `node` is reachable
 by following directed edges backward or traversing undirected edges.
@@ -646,9 +674,13 @@ the result. When `open = false` (closed definition), `node` is included. The
 default can be changed project-wide via Preferences.jl:
 `set_preferences!(CausalStructures, "open" => false)` (restart Julia after).
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::Union{DAG,ADMG,AbstractPDAG,AbstractAG}`: the graph to query.
-- `node::Symbol`: the node whose anteriors to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose anteriors to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -738,7 +770,7 @@ function anteriors(
 end
 
 """
-    posteriors(cg::Union{DAG,ADMG,AbstractPDAG,AbstractAG}, node::Symbol; open::Bool = true) -> Vector{Symbol}
+    posteriors(cg::Union{DAG,ADMG,AbstractPDAG,AbstractAG}, node; open::Bool = true) -> Vector{Symbol}
 
 Return the posteriors of `node` in `cg`: all nodes reachable from `node` by
 following directed edges forward or traversing undirected edges.
@@ -753,9 +785,13 @@ the result. When `open = false` (closed definition), `node` is included. The
 default can be changed project-wide via Preferences.jl:
 `set_preferences!(CausalStructures, "open" => false)` (restart Julia after).
 
+`node` may also be an `AbstractVector{Symbol}`: the result is then the union over
+its members, and `open` excludes or includes every member (with `open = true`,
+even a member reached from another member is excluded).
+
 # Arguments
 - `cg::Union{DAG,ADMG,AbstractPDAG,AbstractAG}`: the graph to query.
-- `node::Symbol`: the node whose posteriors to return.
+- `node::Union{Symbol,AbstractVector{Symbol}}`: the node(s) whose posteriors to return.
 
 # Keywords
 - `open::Bool = true`: whether to exclude `node` from the result.
@@ -795,6 +831,35 @@ function posteriors(
     open::Bool = _OPEN_DEFAULT,
 )
     return _directed_undirected_reach(cg, node, _children_slice; open)
+end
+
+# Node-set forms: the union of the members' open results. With `open = true`
+# every member is excluded, even one reached from another member; with
+# `open = false` every member is included.
+function _set_reach(f::F, cg::CausalGraph, ns::AbstractVector{Symbol}, open::Bool) where {F}
+    B = cg.backend
+    keep = falses(length(B.nodes))
+    for v in ns
+        for u in f(cg, v; open = true)
+            keep[node_index(cg, u)] = true
+        end
+    end
+    for v in ns
+        keep[node_index(cg, v)] = !open
+    end
+    return B.nodes[keep]
+end
+
+for (f, G) in (
+    (:ancestors, :(Union{DAG,AbstractPDAG,ADMG,AbstractAG})),
+    (:descendants, :(Union{DAG,AbstractPDAG,ADMG,AbstractAG})),
+    (:anteriors, :(Union{DAG,ADMG,AbstractPDAG,AbstractAG})),
+    (:posteriors, :(Union{DAG,ADMG,AbstractPDAG,AbstractAG})),
+    (:possible_ancestors, :(Union{AbstractPDAG,PAG})),
+    (:possible_descendants, :(Union{AbstractPDAG,PAG})),
+)
+    @eval $f(cg::$G, nodes::AbstractVector{Symbol}; open::Bool = _OPEN_DEFAULT) =
+        _set_reach($f, cg, nodes, open)
 end
 
 # Marks every node reachable from `node_idx` via a collider path (Pellet &

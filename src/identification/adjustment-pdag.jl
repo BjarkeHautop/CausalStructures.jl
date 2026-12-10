@@ -228,6 +228,34 @@ function _gac_blocked_pdag!(
     return true
 end
 
+# An inclusion-minimal adjustment set with include ⊆ Z ⊆ restrict in an MPDAG
+# (Perković et al. 2018, Section 4.3; Perković, Kalisch & Maathuis 2017,
+# Lemma C.3): when (X, Y, G) is amenable and Z avoids Forb(X, Y, G), Z satisfies
+# the blocking condition in G iff it does in any one DAG in [G]. So the search
+# runs in a consistent extension, over the nodes outside Forb(X, Y, G). Every
+# subset of that pool also avoids Forb(X, Y, G), so minimality carries over.
+function _minimal_adjustment_set_pdag(cg::AbstractPDAG, x, y, include, restrict)
+    B = cg.backend
+    n = length(B.nodes)
+    xs, ys = _effect_indices(cg, x, y)
+    cn, _, amenable = _proper_possibly_causal_paths(B, xs, ys)
+    amenable || return nothing
+    forbidden = _forbidden_set_pdag(B, xs, cn)
+    y_mask = _index_mask(n, ys)
+    universe = [v for v = 1:n if !forbidden[v] && !y_mask[v]]
+    window = _constrain_universe(cg, universe, include, restrict)
+    window === nothing && return nothing
+    inc, pool = window
+    dag = reclass(dag_from_pdag(cg), ADMG)
+    return adjustment_set(
+        dag,
+        x,
+        y;
+        include = B.nodes[inc],
+        restrict = B.nodes[[pool; inc]],
+    )
+end
+
 """
     is_valid_adjustment(cg::AbstractPDAG, x, y, z = Symbol[]) -> Bool
 

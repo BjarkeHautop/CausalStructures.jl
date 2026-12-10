@@ -866,3 +866,35 @@ function markov_equivalent(cg1::MAG, cg2::MAG)
     Set(cg1.backend.nodes) != Set(cg2.backend.nodes) && return false
     return _pag_signature(_mag_to_pag_edges(cg1)) == _pag_signature(_mag_to_pag_edges(cg2))
 end
+
+"""
+    markov_equivalent(cg1::Union{AbstractAG,PAG}, cg2::Union{AbstractAG,PAG}) -> Bool
+
+Return `true` if `cg1` and `cg2` impose the same m-separation constraints. An
+[`AG`](@ref) is replaced by its Markov equivalent MAG ([`ag_to_mag`](@ref)) and a
+[`PAG`](@ref) by a MAG in its class ([`mag_from_pag`](@ref)); the two MAGs are
+then compared as above.
+
+# Arguments
+- `cg1::Union{AbstractAG,PAG}`: the first graph to compare.
+- `cg2::Union{AbstractAG,PAG}`: the second graph to compare.
+
+# Returns
+`true` if `cg1` and `cg2` are Markov equivalent, `false` otherwise.
+
+# Examples
+
+```jldoctest
+julia> markov_equivalent(MAG("A <-> B <-> C"), PAG("A o-> B <-o C"))
+true
+
+julia> markov_equivalent(PAG("A o-o B o-o C"), PAG("A o-> B <-o C"))
+false
+```
+"""
+markov_equivalent(cg1::Union{AbstractAG,PAG}, cg2::Union{AbstractAG,PAG}) =
+    markov_equivalent(_mec_representative(cg1), _mec_representative(cg2))
+
+_mec_representative(cg::MAG) = cg
+_mec_representative(cg::AG) = ag_to_mag(cg)
+_mec_representative(cg::PAG) = mag_from_pag(cg)
