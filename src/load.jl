@@ -72,6 +72,7 @@ include("io/layout.jl")
 # Graph comparison metrics
 include("metrics/utils.jl")
 include("metrics/hamming.jl")
+include("metrics/confusion.jl")
 include("metrics/separation-distance.jl")
 include("metrics/sc-metric.jl")
 include("metrics/aid.jl")

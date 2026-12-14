@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `backdoor_set` on a `DAG` or `ADMG` accepts node sets for `x` and `y`, like `is_valid_backdoor` and `all_backdoor_sets`. (#32)
 - `ancestors`, `descendants`, `anteriors`, `posteriors`, `possible_ancestors` and `possible_descendants` accept a vector of nodes, returning the union over its members. With `open = true` every member is excluded, even one reached from another member. (#33)
 - `adjustment_set`: new `type = :minimal` on `DAG` and `AbstractPDAG` returns a minimal adjustment set, one with no valid proper subset. It accepts `include` and `restrict`, which until now only `type = :backdoor` on a `DAG` supported. (#34)
+- `confusion` and `confusion_metrics` give the confusion matrix and rates (precision, recall, F1, …) of an estimated graph against a true graph, for adjacencies or, with `type = :arrowhead`, arrowheads.
+- `skeleton_fit_test`: exact test of whether an estimated skeleton beats random guessing (Petersen 2025).
 
 ### Bug fixes
 

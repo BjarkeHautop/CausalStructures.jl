@@ -126,6 +126,9 @@ package extensions in `ext/`: `NetworkLayoutExt` (`:spring`, `:stress`, …) and
 ### `src/metrics/` — graph comparison
 
 `hamming.jl` (`hd`, `shd`) compares edges only, across any graph classes.
+`confusion.jl` (`confusion`, `confusion_metrics`, `skeleton_fit_test`, Petersen 2025)
+gives adjacency and arrowhead precision/recall and the like, plus an exact hypergeometric test
+against random guessing.
 `separation-distance.jl` (`separation_distance`, Wahl & Runge 2025) compares
 implied separations via a class-specific strategy; not symmetric by default.
 `sc-metric.jl` (`sc_metric`, `markov_metric`, `faithfulness_metric`) checks
