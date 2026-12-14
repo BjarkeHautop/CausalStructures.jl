@@ -13,6 +13,9 @@ Functions for comparing two causal graphs: edge-based distances, separation-base
 ```@docs
 hd
 shd
+confusion
+confusion_metrics
+skeleton_fit_test
 ```
 
 ## Separation-based
