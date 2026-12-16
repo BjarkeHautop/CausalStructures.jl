@@ -161,7 +161,7 @@ _FDBuffers(n::Int) = _FDBuffers(
 # Spouses of `v`, visited with mark 2 (head). Gated the same as the parent
 # loop beside it: a spousal edge has an arrowhead at both ends, so crossing
 # it is a backward-type step, not a forward one.
-_fd_dep_spouses!(queue, visited, ::DAGBackend, ::Int) = nothing
+_fd_dep_spouses!(_queue, _visited, ::DAGBackend, ::Int) = nothing
 function _fd_dep_spouses!(queue, visited, B::ADMGBackend, v::Int)
     for s in _spouses_slice(B, v)
         if !visited[s, 2]

@@ -7,6 +7,14 @@ repos:
         entry: found Copier update rejection files; review them and remove them
         language: fail
         files: "\\.rej$"
+      # Uses a locally installed jetls; skipped when it is not on PATH (e.g. in CI)
+      - id: jetls-check
+        name: jetls check
+        entry: >-
+          bash -c 'if command -v jetls >/dev/null 2>&1; then jetls check src/CausalStructures.jl; else echo "jetls not found, skipping"; fi'
+        language: system
+        files: "^src/.*\\.jl$"
+        pass_filenames: false
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:

@@ -1,5 +1,5 @@
 
-using Preferences: Preferences, @load_preference
+using Preferences: @load_preference
 using Random: Random, randperm
 using Statistics: Statistics
 

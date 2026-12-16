@@ -109,7 +109,7 @@ function _unknown_layout_method(method::Symbol)
 end
 
 # Fallback for any method not handled by a loaded extension.
-function _layout_impl(::CausalGraph, ::Val{M}; kwargs...) where {M}
+function _layout_impl(::CausalGraph, ::Val{M}; _kwargs...) where {M}
     if M === :sugiyama
         error("Layout method :sugiyama requires Sugiyama to be loaded: `using Sugiyama`.")
     end
@@ -123,6 +123,6 @@ function _layout_impl(::CausalGraph, ::Val{M}; kwargs...) where {M}
     _unknown_layout_method(M)
 end
 
-function _layout_edge_paths_impl(::CausalGraph, ::Val{M}; kwargs...) where {M}
+function _layout_edge_paths_impl(::CausalGraph, ::Val{M}; _kwargs...) where {M}
     return nothing
 end

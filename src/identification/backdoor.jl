@@ -227,7 +227,7 @@ function all_backdoor_sets(
         q = Tuple{Int,Int}[]
         reached = falses(n)
 
-        return function valid_candidate(z_idxs::Vector{Int})
+        return function _valid_candidate(z_idxs::Vector{Int})
             isempty(parents_x) && return true
 
             fill!(blocked, false)
@@ -329,7 +329,7 @@ function all_backdoor_sets(
         q = Tuple{Int,Int}[]
         reached = falses(n)
 
-        return function valid_candidate(z_idxs::Vector{Int})
+        return function _valid_candidate(z_idxs::Vector{Int})
             fill!(z_mask, false)
             for v in z_idxs
                 z_mask[v] = true
