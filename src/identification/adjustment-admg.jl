@@ -322,7 +322,7 @@ function _make_pbg_checker(
     visited = falses(n)
     queue = Int[]
 
-    return function valid_candidate(z_idxs::Vector{Int})
+    return function _valid_candidate(z_idxs::Vector{Int})
         empty!(seeds_buf)
         append!(seeds_buf, xs)
         append!(seeds_buf, ys)
@@ -562,7 +562,7 @@ function all_adjustment_sets(
         q = Tuple{Int,Int}[]
         reached = falses(n)
 
-        return function valid_candidate(z_idxs::Vector{Int})
+        return function _valid_candidate(z_idxs::Vector{Int})
             fill!(blocked, false)
             for v in z_idxs
                 blocked[v] = true

@@ -478,31 +478,22 @@ function generate_graph(
             throw(ArgumentError("p must be in [0,1]"))
         end
     else
-        m = Int(m)
+        m = Int(m::Integer)
         if m < 0 || m > total_edges
             throw(ArgumentError("m must be in 0..$(total_edges)"))
         end
     end
 
-    if class === MAG || class === PAG
-        max_attempts = 200
-        for _ = 1:max_attempts
-            edges = _sample_random_dag_edges(local_rng, node_names, n_total, m, p)
-            dag = DAG(node_set, edges; validate = false)
-            admg = latent_project(dag, latent_names)
-            if isempty(validation_errors(MAGConstraints(), admg))
-                mag = MAG(admg.backend.nodes, admg.edges; validate = false)
-                return class === PAG ? mag_to_pag(mag) : mag
-            end
-        end
-        error(
-            "generate_graph: failed to sample a valid $(class) after $(max_attempts) attempts; " *
-            "try fewer latents or a lower edge density",
-        )
-    end
-
-    edges = _sample_random_dag_edges(local_rng, node_names, n_total, m, p)
-    return _finalize_generate_graph(class, node_set, edges, latent_names)
+    return _generate_graph(
+        class,
+        local_rng,
+        node_names,
+        node_set,
+        latent_names,
+        n_total,
+        m,
+        p,
+    )
 end
 
 generate_graph(n::Integer; kwargs...) = generate_graph(Random.default_rng(), n; kwargs...)
@@ -535,12 +526,53 @@ function _sample_random_dag_edges(local_rng, node_names, n_total, m, p)
     return edges
 end
 
+# The latent projection is not always a MAG, so resample until it is.
+function _generate_graph(
+    ::Type{G},
+    local_rng,
+    node_names,
+    node_set,
+    latent_names,
+    n_total,
+    m,
+    p,
+) where {G<:Union{MAG,PAG}}
+    max_attempts = 200
+    for _ = 1:max_attempts
+        edges = _sample_random_dag_edges(local_rng, node_names, n_total, m, p)
+        dag = DAG(node_set, edges; validate = false)
+        admg = latent_project(dag, latent_names)
+        if isempty(validation_errors(MAGConstraints(), admg))
+            mag = MAG(admg.backend.nodes, admg.edges; validate = false)
+            return G === PAG ? mag_to_pag(mag) : mag
+        end
+    end
+    error(
+        "generate_graph: failed to sample a valid $(G) after $(max_attempts) attempts; " *
+        "try fewer latents or a lower edge density",
+    )
+end
+
+function _generate_graph(
+    class,
+    local_rng,
+    node_names,
+    node_set,
+    latent_names,
+    n_total,
+    m,
+    p,
+)
+    edges = _sample_random_dag_edges(local_rng, node_names, n_total, m, p)
+    return _finalize_generate_graph(class, node_set, edges, latent_names)
+end
+
 # validate=false is safe here: edges are oriented by a random topological
 # ordering, so the result is acyclic by construction.
-_finalize_generate_graph(::Type{DAG}, node_set, edges, latent_names) =
+_finalize_generate_graph(::Type{DAG}, node_set, edges, _latent_names) =
     DAG(node_set, edges; validate = false)
 
-function _finalize_generate_graph(::Type{CPDAG}, node_set, edges, latent_names)
+function _finalize_generate_graph(::Type{CPDAG}, node_set, edges, _latent_names)
     dag = DAG(node_set, edges; validate = false)
     return dag_to_cpdag(dag)
 end

@@ -49,7 +49,7 @@ function _make_acyclic_checker(cg::AbstractPDAG)
     indegree = Vector{Int}(undef, n)
     queue = Vector{Int}(undef, n)
 
-    return function acyclic!(gained_pairs::Vector{Tuple{Int,Int}})
+    return function _acyclic!(gained_pairs::Vector{Tuple{Int,Int}})
         isempty(gained_pairs) && return true
 
         for i = 1:n

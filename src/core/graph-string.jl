@@ -74,7 +74,7 @@ function _lex_graph_string(s::AbstractString)
 end
 
 function _graph_str_edge_marks(tok::AbstractString)
-    m = match(_GRAPH_STR_EDGE_MARKS_RE, tok)
+    m = match(_GRAPH_STR_EDGE_MARKS_RE, tok)::RegexMatch
     negated, left, right = m.captures
     left_mark = left === nothing ? Tail : (left == "<" ? Arrow : Circle)
     right_mark = right === nothing ? Tail : (right == ">" ? Arrow : Circle)

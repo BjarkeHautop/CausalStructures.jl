@@ -423,7 +423,7 @@ function all_adjustment_sets(
         visited = falses(n, n)
         queue = Tuple{Int,Int}[]
 
-        return function valid_candidate(z_idxs::Vector{Int})
+        return function _valid_candidate(z_idxs::Vector{Int})
             fill!(z_mask, false)
             for v in z_idxs
                 z_mask[v] = true
