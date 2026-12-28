@@ -46,6 +46,19 @@ end
     )
 end
 
+@testitem "print: every edge type parses back" tags = [:unit, :print] begin
+    using CausalStructures: Arrow, CausalEdge, Circle, Tail
+    ends = (Tail, Arrow, Circle)
+    for src_end in ends, dst_end in ends
+        edge = CausalEdge(:A, :B, src_end, dst_end)
+        # The parser may turn the edge around, e.g. `A <-- B` is stored as `B --> A`.
+        reversed = CausalEdge(:B, :A, dst_end, src_end)
+        @test only(edges(UNKNOWN(string(edge)))) in (edge, reversed)
+    end
+    @test string(CausalEdge(:A, :B, Arrow, Circle)) == "A <-o B"
+    @test string(CausalEdge(:A, :B, Tail, Circle)) == "A --o B"
+end
+
 @testitem "print: no edges" tags = [:unit, :print] begin
     cg = DAG(node(:A), node(:B))
     @test contains(

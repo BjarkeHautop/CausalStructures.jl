@@ -31,9 +31,19 @@ function _check_uncovered()
     return nothing
 end
 
+# --- printing, which the tests only reach through `string` and `show` --------
+
+function _check_printing()
+    dag = DAG(directed(:A, :B))
+    string(only(edges(dag))) == "A --> B" || error("wrong printed edge")
+    isempty(string(dag)) && error("empty printed graph")
+    return nothing
+end
+
 Base.@ccallable function trim_check_run()::Cint
     _check_generate_graph()
     _check_uncovered()
+    _check_printing()
     return Cint(0)
 end
 

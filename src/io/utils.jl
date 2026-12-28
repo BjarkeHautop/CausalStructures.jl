@@ -745,6 +745,8 @@ function edges(cg::CausalGraph)
 end
 
 # Pretty printing
+# These print each part to `io` instead of interpolating: a `string` call within
+# `string(edge)` or `string(graph)` can fail to compile with `--trim=safe` on Julia 1.13.
 function _edge_display(edge::CausalEdge)
     if edge.src_end == Tail && edge.dst_end == Arrow
         return "-->"
@@ -760,13 +762,22 @@ function _edge_display(edge::CausalEdge)
         return "o--"
     elseif edge.src_end == Circle && edge.dst_end == Circle
         return "o-o"
+    elseif edge.src_end == Arrow && edge.dst_end == Circle
+        return "<-o"
+    else # Tail and Circle
+        return "--o"
     end
-
-    return "$(edge.src_end) - $(edge.dst_end)"
 end
 
 function Base.show(io::IO, edge::CausalEdge)
-    print(io, "$(edge.src) $(_edge_display(edge)) $(edge.dst)")
+    print(io, edge.src, " ", _edge_display(edge), " ", edge.dst)
+end
+
+function _print_edges(io::IO, edges)
+    for (i, e) in enumerate(edges)
+        i > 1 && print(io, ", ")
+        print(io, e.src, " ", _edge_display(e), " ", e.dst)
+    end
 end
 
 function Base.show(io::IO, r::RequiredEdge)
@@ -791,33 +802,33 @@ end
 
 function Base.show(io::IO, cg::CausalGraph)
     B = cg.backend
-    typename = nameof(typeof(cg))
     n_nodes = length(B.nodes)
     n_edges = length(cg.edges)
     s_n = n_nodes == 1 ? "" : "s"
     s_e = n_edges == 1 ? "" : "s"
-    println(io, "$(typename) with $(n_nodes) node$(s_n) and $(n_edges) edge$(s_e):")
+    print(io, nameof(typeof(cg)), " with ", n_nodes, " node", s_n)
+    println(io, " and ", n_edges, " edge", s_e, ":")
 
     nodes_list = sort!(collect(B.nodes))
     print(io, "  nodes: ")
     if n_nodes <= 20
-        println(io, join(string.(nodes_list), ", "))
+        join(io, nodes_list, ", ")
+        println(io)
     else
-        println(io, join(string.(nodes_list[1:10]), ", "), ", … ($(n_nodes - 10) more)")
+        join(io, nodes_list[1:10], ", ")
+        println(io, ", … (", n_nodes - 10, " more)")
     end
 
     println(io, "  edges:")
     if n_edges == 0
         println(io, "    (none)")
     elseif n_edges <= 5
-        println(
-            io,
-            "    ",
-            join(["$(e.src) $(_edge_display(e)) $(e.dst)" for e in cg.edges], ", "),
-        )
+        print(io, "    ")
+        _print_edges(io, cg.edges)
+        println(io)
     else
-        sample =
-            join(["$(e.src) $(_edge_display(e)) $(e.dst)" for e in cg.edges[1:5]], ", ")
-        println(io, "    ", sample, ", … ($(n_edges - 5) more)")
+        print(io, "    ")
+        _print_edges(io, cg.edges[1:5])
+        println(io, ", … (", n_edges - 5, " more)")
     end
 end

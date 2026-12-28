@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [1.6.0] - 2026-12-28
 
 ### New features
 
@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `DAG(node(:A), [directed(:B, :C)])` (one isolated node followed by an edge vector) threw a `MethodError`, as did the same call for every graph class. (#29)
 - `aid` with `type = :ancestor` no longer puts the treatment in its own adjustment set when the `"open"` preference is set to `false`. (#26)
+- Edges `A <-o B` and `A --o B` printed as `A Arrow - Circle B` and `A Tail - Circle B`, which could not be parsed back. They now print in the edge DSL.
+- Printing an edge or graph compiles under `juliac --trim=safe` on Julia 1.13.
 
 ## [1.5.0] - 2026-12-07
 
